@@ -5,7 +5,7 @@ import { SignOutButton } from "@/components/auth/sign-out-button";
 import { BrandSymbol } from "@/components/brand-symbol";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
-import { Bell, CalendarDays, ChartNoAxesColumnIncreasing, CheckSquare2, ChevronDown, CircleHelp, Command, Focus, Inbox, LayoutDashboard, ListTodo, Menu, Search, Settings, UserRound, X } from "lucide-react";
+import { Bell, CalendarDays, ChartNoAxesColumnIncreasing, CheckSquare2, ChevronDown, CircleHelp, Command, Focus, Inbox, LayoutDashboard, ListTodo, Menu, PanelLeftClose, PanelLeftOpen, Search, Settings, UserRound, X } from "lucide-react";
 import { useNextwise } from "@/components/app-provider";
 import type { ViewKey } from "@/types/nextwise";
 
@@ -33,6 +33,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const [noticeOpen, setNoticeOpen] = useState(false);
   const [dismissedRevisionId, setDismissedRevisionId] = useState<string | undefined>();
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [sidebarOpen, setSidebarOpen] = useState(true);
   const searchRef = useRef<HTMLInputElement>(null);
   const active = items.find((item) => item.href === pathname)?.key ?? "today";
   const revision = state.revisions[0];
@@ -57,8 +58,8 @@ export function AppShell({ children }: { children: ReactNode }) {
   }
 
   return (
-    <div className="app-frame">
-      <aside className="sidebar">
+    <div className={`app-frame${active === "today" ? " today-frame" : ""}${sidebarOpen ? "" : " sidebar-hidden"}`}>
+      <aside className="sidebar" id="workspace-sidebar" hidden={!sidebarOpen}>
         <Brand />
         <nav className="side-nav" aria-label="Primary navigation">
           <span className="nav-caption">Workspace</span>
@@ -73,6 +74,9 @@ export function AppShell({ children }: { children: ReactNode }) {
       <div className="app-main">
         <header className="topbar">
           <button className="mobile-menu icon-button" aria-label="Open navigation" onClick={() => setMobileOpen(true)}><Menu size={19} /></button>
+          <button type="button" className="sidebar-toggle icon-button" aria-label={sidebarOpen ? "Hide sidebar" : "Show sidebar"} title={sidebarOpen ? "Hide sidebar" : "Show sidebar"} aria-expanded={sidebarOpen} aria-controls="workspace-sidebar" onClick={() => setSidebarOpen((open) => !open)}>
+            {sidebarOpen ? <PanelLeftClose size={19} aria-hidden="true" /> : <PanelLeftOpen size={19} aria-hidden="true" />}
+          </button>
           <form className="global-search" onSubmit={search} role="search"><Search size={16} /><input ref={searchRef} value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search tasks or projects…" aria-label="Search tasks or projects" /><span className="search-shortcut"><Command size={12} /> K</span></form>
           <div className="topbar-actions">
             <div className="notice-wrap"><button className="icon-button" aria-label="Notifications" aria-expanded={noticeOpen} onClick={() => setNoticeOpen((value) => !value)}><Bell size={17} />{state.revisions.some((revision) => !revision.accepted) && <i className="notification-dot" />}</button>{noticeOpen && <div className="notice-popover"><b>Today at a glance</b><p>{state.tasks.filter((task) => task.status === "todo").length} tasks ready to work on</p>{state.revisions[0] && <p className="notice-update">{state.revisions[0].explanation}</p>}<Link href="/timeline" onClick={() => setNoticeOpen(false)}>View timeline</Link></div>}</div>

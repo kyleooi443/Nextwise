@@ -1,4 +1,4 @@
-import { useState, type KeyboardEvent } from "react";
+import { useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
 import { CalendarDays } from "lucide-react";
 import type { InsightDay } from "@/lib/insights";
 
@@ -6,6 +6,8 @@ const WEEKDAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Satur
 const LEGEND = ["0", "<15", "15–29", "30–59", "60+"];
 const ARROW_OFFSETS: Record<string, number> = { ArrowLeft: -7, ArrowRight: 7, ArrowUp: -1, ArrowDown: 1 };
 const shortMonth = new Intl.DateTimeFormat(undefined, { month: "short", timeZone: "UTC" });
+const fullMonth = new Intl.DateTimeFormat(undefined, { month: "long", timeZone: "UTC" });
+const monthAndYear = new Intl.DateTimeFormat(undefined, { month: "long", year: "numeric", timeZone: "UTC" });
 const fullDate = new Intl.DateTimeFormat(undefined, { weekday: "long", month: "long", day: "numeric", year: "numeric", timeZone: "UTC" });
 const shortDate = new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric", timeZone: "UTC" });
 const number = new Intl.NumberFormat(undefined, { maximumFractionDigits: 1 });
@@ -22,66 +24,127 @@ function activityLevel(minutes: number) {
   return 4;
 }
 
-export function FocusCalendar({ days }: { days: InsightDay[] }) {
+export function FocusCalendar({ days, yearly = false }: { days: InsightDay[]; yearly?: boolean }) {
   const [selectedKey, setSelectedKey] = useState<string>();
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const drag = useRef<{ pointerId: number; x: number; scrollLeft: number; moved: boolean } | null>(null);
+  const skipClick = useRef(false);
   const today = days[days.length - 1];
   const selected = days.find((day) => day.dateKey === selectedKey) ?? today;
-  const weeks = Array.from({ length: 12 }, (_, index) => days[index * 7]);
+  const leadingDays = (atNoon(days[0].dateKey).getUTCDay() + 6) % 7;
+  const weekCount = Math.ceil((leadingDays + days.length) / 7);
+  const weeks = Array.from({ length: weekCount }, (_, index) => {
+    const start = index * 7 - leadingDays;
+    const week = days.slice(Math.max(0, start), start + 7);
+    return {
+      start,
+      first: week[0],
+      month: week.find((day) => day.dateKey.endsWith("-01")) ?? (index === 0 ? week[0] : undefined),
+    };
+  });
   const activeDays = days.filter((day) => day.minutes > 0).length;
+
+  useLayoutEffect(() => {
+    const scroll = scrollRef.current;
+    if (yearly && scroll) scroll.scrollLeft = scroll.scrollWidth;
+  }, [yearly, today.dateKey]);
+
+  function startDrag(event: PointerEvent<HTMLDivElement>) {
+    skipClick.current = false;
+    const scroll = event.currentTarget;
+    if (!yearly || event.pointerType === "touch" || event.button !== 0 || scroll.scrollWidth <= scroll.clientWidth) return;
+    drag.current = { pointerId: event.pointerId, x: event.clientX, scrollLeft: scroll.scrollLeft, moved: false };
+  }
+
+  function dragTimeline(event: PointerEvent<HTMLDivElement>) {
+    const interaction = drag.current;
+    if (!interaction || interaction.pointerId !== event.pointerId) return;
+    const delta = event.clientX - interaction.x;
+    if (!interaction.moved && Math.abs(delta) < 5) return;
+
+    const scroll = event.currentTarget;
+    if (!interaction.moved) {
+      interaction.moved = true;
+      skipClick.current = true;
+      scroll.setPointerCapture(event.pointerId);
+      scroll.dataset.dragging = "true";
+    }
+    scroll.scrollLeft = interaction.scrollLeft - delta;
+  }
+
+  function endDrag(event: PointerEvent<HTMLDivElement>) {
+    if (drag.current?.pointerId !== event.pointerId) return;
+    drag.current = null;
+    delete event.currentTarget.dataset.dragging;
+  }
 
   function moveDay(event: KeyboardEvent<HTMLButtonElement>, index: number) {
     const shift = ARROW_OFFSETS[event.key];
     if (shift === undefined) return;
     event.preventDefault();
     const nextIndex = index + shift;
-    if ((shift === -1 && index % 7 === 0) || (shift === 1 && index % 7 === 6)) return;
-    event.currentTarget.closest("table")?.querySelector<HTMLButtonElement>(`[data-day-index="${nextIndex}"]`)?.focus();
+    const weekday = (index + leadingDays) % 7;
+    if ((shift === -1 && weekday === 0) || (shift === 1 && weekday === 6)) return;
+    const target = scrollRef.current?.querySelector<HTMLButtonElement>(`[data-day-index="${nextIndex}"]`);
+    if (target) {
+      setSelectedKey(days[nextIndex].dateKey);
+      target.focus();
+    }
+  }
+
+  function renderDay(day: InsightDay, index: number) {
+    const isSelected = selected.dateKey === day.dateKey;
+    const label = `${fullDate.format(atNoon(day.dateKey))}, ${number.format(day.minutes)} focus minutes, ${day.sessionCount} ${day.sessionCount === 1 ? "session" : "sessions"}`;
+    return <button key={day.dateKey} type="button" className="focus-calendar-day" data-level={activityLevel(day.minutes)} data-day-index={index}
+      aria-label={label} title={label} aria-pressed={isSelected} aria-current={day.dateKey === today.dateKey ? "date" : undefined}
+      tabIndex={isSelected ? 0 : -1} onClick={() => setSelectedKey(day.dateKey)}
+      onKeyDown={(event) => moveDay(event, index)} />;
   }
 
   return (
-    <section className="focus-calendar surface" aria-labelledby="focus-calendar-title">
+    <section id="focus-activity" className={`focus-calendar surface${yearly ? " focus-calendar-year" : ""}`} aria-labelledby="focus-calendar-title" tabIndex={-1}>
       <header className="focus-calendar-head">
         <div>
           <span className="focus-calendar-icon"><CalendarDays size={19} aria-hidden="true" /></span>
           <div>
             <h2 id="focus-calendar-title">Focus activity</h2>
-            <p>Recorded focus minutes over 12 weeks</p>
+            <p>Recorded focus minutes over {yearly ? "12 months" : "12 weeks"}</p>
           </div>
         </div>
-        <span>{shortDate.format(atNoon(days[0].dateKey))} – {shortDate.format(atNoon(today.dateKey))}</span>
+        <span>{(yearly ? monthAndYear : shortDate).format(atNoon(days[0].dateKey))} – {(yearly ? monthAndYear : shortDate).format(atNoon(today.dateKey))}</span>
       </header>
 
       <div className="focus-calendar-body">
         <div className="focus-calendar-plot">
           <p id="focus-calendar-keys" className="sr-only">Use the arrow keys to move between days. Select a day to see its focus minutes and sessions.</p>
-          <div className="focus-calendar-scroll">
+          <div className="focus-calendar-scroll" ref={scrollRef}
+            onPointerDown={startDrag} onPointerMove={dragTimeline} onPointerUp={endDrag}
+            onPointerCancel={endDrag} onLostPointerCapture={endDrag}
+            onPointerLeave={(event) => { if (!drag.current?.moved) endDrag(event); }}
+            onClickCapture={(event) => {
+              if (skipClick.current && event.detail > 0) {
+                event.stopPropagation();
+                skipClick.current = false;
+              }
+            }}>
             <table aria-label="Focus minutes by week and day" aria-describedby="focus-calendar-keys">
               <thead>
                 <tr>
                   <td />
-                  {weeks.map((week, index) => {
-                    const showMonth = index === 0 || week.dateKey.slice(0, 7) !== weeks[index - 1].dateKey.slice(0, 7);
-                    return <th key={week.dateKey} scope="col" aria-label={`Week of ${fullDate.format(atNoon(week.dateKey))}`}>
-                      {showMonth ? shortMonth.format(atNoon(week.dateKey)) : null}
-                    </th>;
-                  })}
+                  {weeks.map((week) => (
+                    <th key={week.start} scope="col" aria-label={`Week of ${fullDate.format(atNoon(week.first.dateKey))}`}>
+                      {week.month ? (yearly ? fullMonth : shortMonth).format(atNoon(week.month.dateKey)) : null}
+                    </th>
+                  ))}
                 </tr>
               </thead>
               <tbody>
                 {WEEKDAYS.map((weekday, weekdayIndex) => <tr key={weekday}>
                   <th scope="row" aria-label={weekday}>{weekday.slice(0, 1)}</th>
-                  {weeks.map((week, weekIndex) => {
-                    const index = weekIndex * 7 + weekdayIndex;
+                  {weeks.map((week) => {
+                    const index = week.start + weekdayIndex;
                     const day = days[index];
-                    if (!day) return <td key={week.dateKey} />;
-                    const isSelected = selected.dateKey === day.dateKey;
-                    const label = `${fullDate.format(atNoon(day.dateKey))}, ${number.format(day.minutes)} focus minutes, ${day.sessionCount} ${day.sessionCount === 1 ? "session" : "sessions"}`;
-                    return <td key={week.dateKey}>
-                      <button type="button" className="focus-calendar-day" data-level={activityLevel(day.minutes)} data-day-index={index}
-                        aria-label={label} title={label} aria-pressed={isSelected} aria-current={day.dateKey === today.dateKey ? "date" : undefined}
-                        tabIndex={isSelected ? 0 : -1} onClick={() => setSelectedKey(day.dateKey)}
-                        onFocus={() => setSelectedKey(day.dateKey)} onKeyDown={(event) => moveDay(event, index)} />
-                    </td>;
+                    return <td key={week.start}>{day ? renderDay(day, index) : null}</td>;
                   })}
                 </tr>)}
               </tbody>
@@ -90,6 +153,7 @@ export function FocusCalendar({ days }: { days: InsightDay[] }) {
           <div className="focus-calendar-legend" aria-label="Color scale in minutes">
             <span>Minutes</span>
             {LEGEND.map((label, level) => <span key={label}><i data-level={level} aria-hidden="true" />{label}</span>)}
+            {yearly && <span className="focus-calendar-drag-hint">Drag or swipe to browse</span>}
           </div>
         </div>
 

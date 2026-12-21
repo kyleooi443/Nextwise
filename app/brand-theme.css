@@ -90,7 +90,6 @@ button:disabled { color: var(--disabled); opacity: .65; }
 .nav-link.active::before { background: var(--accent); }
 .page-heading h1 { font-weight: 750; letter-spacing: -.045em; line-height: 1.2; }
 .page-heading p { line-height: 1.6; }
-.recommendation { border: 1px solid var(--border); padding: 24px; }
 
 .insights-reflection { background: var(--warm-soft); }
 .reflection-icon { background: var(--brand-apricot); color: var(--brand-charcoal); }
@@ -133,7 +132,6 @@ button:disabled { color: var(--disabled); opacity: .65; }
 @media (max-width: 760px) {
   .mobile-focus-shortcut { display: inline-flex; align-self: flex-end; align-items: center; gap: 8px; min-height: 44px; margin: 0 16px calc(80px + env(safe-area-inset-bottom)); padding: 0 16px; border: 1px solid var(--border); border-radius: var(--radius-control); background: var(--surface); color: var(--accent); font-weight: 600; }
   .mobile-nav a.active { color: var(--accent); background: var(--accent-soft); border-radius: var(--radius-control); }
-  .recommendation { padding: 18px; }
   .page-heading p, .insights-heading p { font-size: 13px; }
   .button, .filter-toggle, .filter-tabs button,
   .settings-nav a, .timeline-availability button, .focus-done { min-height: 44px; }

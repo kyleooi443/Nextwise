@@ -69,6 +69,19 @@ export function deriveFocusCalendar(
   return collectFocusDays(state.sessions, start, daysBeforeToday + 1, timeZone).days;
 }
 
+export function deriveFocusYear(
+  state: Pick<AppState, "sessions" | "preferences">,
+  now = new Date(),
+) {
+  const timeZone = state.preferences.timezone;
+  const today = new Date(`${dayKeyInTimeZone(now, timeZone)}T00:00:00Z`);
+  const start = new Date(today);
+  start.setUTCDate(1);
+  start.setUTCMonth(start.getUTCMonth() - 11);
+  const dayCount = (today.getTime() - start.getTime()) / 86_400_000 + 1;
+  return collectFocusDays(state.sessions, start.toISOString().slice(0, 10), dayCount, timeZone).days;
+}
+
 export function deriveInsightReport(state: AppState, rangeDays: 7 | 30, now: Date = new Date()): InsightReport {
   const timeZone = state.preferences.timezone;
   const today = dayKeyInTimeZone(now, timeZone);
