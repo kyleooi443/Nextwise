@@ -3,8 +3,8 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import { workspaceStorageKey } from "@/lib/auth/workspace";
 import { createSeedState, newId } from "@/data/seed";
-import { isValidTimeZone } from "@/lib/date-time";
 import { rebuildPlan, undoRevision } from "@/lib/reschedule";
+import { loadWorkspace, saveWorkspace } from "@/lib/workspace-storage";
 import type { AppState, FocusOutcome, Task, TaskDraft, UserPreferences } from "@/types/nextwise";
 
 function emptyWorkspace(name = "My workspace"): AppState {
@@ -32,62 +32,34 @@ type AppContextValue = {
   acceptRevision: (id: string) => void;
   toggleBlockLock: (id: string) => void;
   undoLatestRevision: () => void;
-  resetDemo: () => void;
+  resetDemo: () => boolean;
 };
 
 const AppContext = createContext<AppContextValue | null>(null);
 
-function readStoredState(storageKey: string, name: string): { state: AppState; warning: boolean } {
-  try {
-    const raw = window.localStorage.getItem(storageKey);
-    if (!raw) return { state: emptyWorkspace(name), warning: false };
-    const parsed = JSON.parse(raw) as AppState;
-    if (parsed.version !== 1 || !Array.isArray(parsed.tasks) || !Array.isArray(parsed.blocks) || !parsed.preferences || typeof parsed.preferences !== "object") return { state: emptyWorkspace(name), warning: true };
-    const migrated: AppState = {
-      ...parsed,
-      tasks: parsed.tasks.map((task) => ({ ...task, splittable: task.splittable ?? true, dependencies: task.dependencies ?? [], dismissals: task.dismissals ?? 0 })),
-      preferences: {
-        ...createSeedState().preferences,
-        ...parsed.preferences,
-        timezone: typeof parsed.preferences.timezone === "string" && isValidTimeZone(parsed.preferences.timezone)
-          ? parsed.preferences.timezone
-          : Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC",
-        theme: parsed.preferences.theme ?? "system",
-      },
-      sessions: (Array.isArray(parsed.sessions) ? parsed.sessions : []).map((session) => ({ ...session, pausedSeconds: session.pausedSeconds ?? 0 })),
-      revisions: Array.isArray(parsed.revisions) ? parsed.revisions : [],
-    };
-    return { state: migrated, warning: false };
-  } catch {
-    return { state: emptyWorkspace(name), warning: true };
-  }
-}
-
 export function AppProvider({ children, userId, displayName }: { children: React.ReactNode; userId: string; displayName: string }) {
   const storageKey = workspaceStorageKey(userId);
   const [state, setState] = useState<AppState>(() => emptyWorkspace(displayName));
-  const [hydrated, setHydrated] = useState(false);
+  const [loaded, setLoaded] = useState<{ key: string; canSave: boolean } | null>(null);
+  const hydrated = loaded?.key === storageKey;
   const [storageWarning, setStorageWarning] = useState(false);
 
   useEffect(() => {
     const id = window.setTimeout(() => {
-      const stored = readStoredState(storageKey, displayName);
+      const stored = loadWorkspace(window, storageKey, emptyWorkspace(displayName));
       setState(stored.state);
-      setStorageWarning(stored.warning);
-      setHydrated(true);
+      setStorageWarning(!stored.canSave);
+      setLoaded({ key: storageKey, canSave: stored.canSave });
     }, 0);
     return () => window.clearTimeout(id);
   }, [storageKey, displayName]);
 
   useEffect(() => {
-    if (!hydrated) return;
-    try {
-      window.localStorage.setItem(storageKey, JSON.stringify(state));
-      window.setTimeout(() => setStorageWarning(false), 0);
-    } catch {
-      window.setTimeout(() => setStorageWarning(true), 0);
-    }
-  }, [state, hydrated, storageKey]);
+    if (loaded?.key !== storageKey) return;
+    const saved = saveWorkspace(window, storageKey, state, loaded.canSave);
+    const id = window.setTimeout(() => setStorageWarning(!saved), 0);
+    return () => window.clearTimeout(id);
+  }, [state, loaded, storageKey]);
 
   useEffect(() => {
     if (!hydrated) return;
@@ -144,7 +116,7 @@ export function AppProvider({ children, userId, displayName }: { children: React
   const toggleFocusPause = useCallback(() => setState((current) => ({ ...current, sessions: current.sessions.map((session) => {
     if (session.id !== current.activeSessionId) return session;
     if (!session.pausedAt) return { ...session, pausedAt: new Date().toISOString() };
-    return { ...session, pausedSeconds: session.pausedSeconds + Math.floor((Date.now() - new Date(session.pausedAt).getTime()) / 1000), pausedAt: undefined };
+    return { ...session, pausedSeconds: session.pausedSeconds + Math.max(0, (Date.now() - Date.parse(session.pausedAt)) / 1000), pausedAt: undefined };
   }) })), []);
   const finishFocus = useCallback((outcome: FocusOutcome, actualMinutes?: number, remainingMinutes?: number) => {
     setState((current) => {
@@ -169,7 +141,13 @@ export function AppProvider({ children, userId, displayName }: { children: React
   const acceptRevision = useCallback((id: string) => setState((current) => ({ ...current, revisions: current.revisions.map((revision) => revision.id === id ? { ...revision, accepted: true } : revision) })), []);
   const toggleBlockLock = useCallback((id: string) => setState((current) => ({ ...current, blocks: current.blocks.map((block) => block.id === id ? { ...block, locked: !block.locked } : block) })), []);
   const undoLatestRevision = useCallback(() => setState((current) => current.revisions[0] ? undoRevision(current, current.revisions[0].id) : current), []);
-  const resetDemo = useCallback(() => setState(createSeedState()), []);
+  const resetDemo = useCallback(() => {
+    if (!hydrated || !window.confirm("Replace your workspace, including tasks, schedule, focus history, and preferences, with demo data?")) {
+      return false;
+    }
+    setState(createSeedState());
+    return true;
+  }, [hydrated]);
 
   const value = useMemo(() => ({ state, hydrated, storageWarning, updateTask, addTask, deleteTask, setPreferences, setSelectedTask, setRecommendationOverride, startFocus, adjustFocus, toggleFocusPause, finishFocus, snoozeTask, blockTask, completeTask, acceptRevision, toggleBlockLock, undoLatestRevision, resetDemo }), [state, hydrated, storageWarning, updateTask, addTask, deleteTask, setPreferences, setSelectedTask, setRecommendationOverride, startFocus, adjustFocus, toggleFocusPause, finishFocus, snoozeTask, blockTask, completeTask, acceptRevision, toggleBlockLock, undoLatestRevision, resetDemo]);
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>;

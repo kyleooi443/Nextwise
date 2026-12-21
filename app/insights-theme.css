@@ -106,3 +106,55 @@ html[data-theme="dark"] .focus-chart-bar { background: #86a2ff; }
   .focus-chart-axis, .focus-chart-bars { height: 160px; }
   .focus-chart-track { height: 140px; flex-basis: 140px; }
 }
+
+.focus-calendar {
+  --activity-0: var(--soft);
+  --activity-1: #c8e8db;
+  --activity-2: #8dceb7;
+  --activity-3: #53aa92;
+  --activity-4: #237860;
+  min-width: 0;
+  margin-bottom: 12px;
+  padding: 18px;
+}
+html[data-theme="dark"] .focus-calendar {
+  --activity-1: #254638;
+  --activity-2: #346e59;
+  --activity-3: #54a083;
+  --activity-4: #86d5b7;
+}
+.focus-calendar-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 14px; }
+.focus-calendar-head > div { display: flex; align-items: center; gap: 10px; }
+.focus-calendar-icon { display: grid; width: 36px; height: 36px; flex: 0 0 auto; place-items: center; border-radius: var(--radius-control); background: var(--accent-soft); color: var(--accent); }
+.focus-calendar-head h2 { margin: 0; font-size: 16px; font-weight: 750; }
+.focus-calendar-head p, .focus-calendar-head > span { margin: 2px 0 0; color: var(--slate); font-size: 12px; }
+.focus-calendar-body { display: grid; grid-template-columns: minmax(0, 425px) minmax(175px, 1fr); align-items: center; gap: 18px; margin-top: 14px; }
+.focus-calendar-plot { min-width: 0; }
+.focus-calendar-scroll { overflow-x: auto; padding: 3px; }
+.focus-calendar table { width: 100%; min-width: 322px; table-layout: fixed; border-collapse: separate; border-spacing: 2px; }
+.focus-calendar thead tr > td:first-child { width: 20px; }
+.focus-calendar th { color: var(--slate); font-size: 11px; font-weight: 650; text-align: start; white-space: nowrap; }
+.focus-calendar td { padding: 0; }
+.focus-calendar-day { display: block; width: 100%; aspect-ratio: 1; min-height: 24px; padding: 0; border: 1px solid var(--border); border-radius: 4px; background: var(--activity-0); }
+.focus-calendar [data-level="1"] { background: var(--activity-1); }
+.focus-calendar [data-level="2"] { background: var(--activity-2); }
+.focus-calendar [data-level="3"] { background: var(--activity-3); }
+.focus-calendar [data-level="4"] { background: var(--activity-4); }
+.focus-calendar-day:hover { border-color: var(--ink); }
+.focus-calendar-day[aria-pressed="true"] { box-shadow: inset 0 0 0 2px var(--ink); }
+.focus-calendar-day:focus-visible { position: relative; z-index: 1; outline-offset: 1px; }
+.focus-calendar-legend { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 9px; margin-top: 7px; padding-inline: 5px; color: var(--slate); font-size: 11px; white-space: nowrap; }
+.focus-calendar-legend span { display: inline-flex; align-items: center; gap: 4px; }
+.focus-calendar-legend i { width: 11px; height: 11px; border: 1px solid var(--border); border-radius: 2px; background: var(--activity-0); }
+.focus-calendar-details { align-self: stretch; display: grid; align-content: center; gap: 15px; padding: 16px; border: 1px solid var(--border); border-radius: var(--radius-card); background: var(--paper); }
+.focus-calendar-details time { color: var(--slate); font-size: 12px; font-weight: 650; }
+.focus-calendar-value { margin-top: 4px; color: var(--slate); font-size: 13px; font-variant-numeric: tabular-nums; }
+.focus-calendar-value b { color: var(--ink); font-size: 26px; font-weight: 750; line-height: 1.2; letter-spacing: -.035em; }
+.focus-calendar-details p { margin: 2px 0 0; color: var(--slate); font-size: 12px; }
+.focus-calendar-details .focus-calendar-total { padding-top: 12px; border-top: 1px solid var(--border); }
+@media (max-width: 820px) {
+  .focus-calendar { padding: 12px; }
+  .focus-calendar-body { grid-template-columns: minmax(0, 1fr); gap: 10px; }
+  .focus-calendar-plot { max-width: 425px; }
+  .focus-calendar-details { padding: 12px; }
+}

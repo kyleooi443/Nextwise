@@ -7,6 +7,7 @@ import { useRouter } from "next/navigation";
 import { ArrowLeft, Check, Clock3, LockKeyhole, Pause, Play, Shield, SkipForward, X } from "lucide-react";
 import { useNextwise } from "@/components/app-provider";
 import { LevelTag } from "@/components/level-tag";
+import { focusSecondsLeft } from "@/lib/focus-timer";
 import { recommendNext } from "@/lib/scheduler";
 import type { FocusOutcome, Task } from "@/types/nextwise";
 
@@ -23,43 +24,48 @@ export function FocusScreen() {
   const recs = useMemo(() => recommendNext(state).ranked, [state]);
   const suggested = state.tasks.find((task) => task.id === recs.find((item) => item.taskId !== activeTask?.id)?.taskId);
   const [secondsLeft, setSecondsLeft] = useState(0);
-  const [outcomeOpen, setOutcomeOpen] = useState(false);
+  const [outcomeSecondsLeft, setOutcomeSecondsLeft] = useState<number | null>(null);
   const [actual, setActual] = useState("");
   const [remaining, setRemaining] = useState("");
   const [customMinutes, setCustomMinutes] = useState(25);
   const [showPicker, setShowPicker] = useState(false);
 
   useEffect(() => {
-    const id = window.setTimeout(() => {
-      if (!activeSession) { setSecondsLeft(0); return; }
-      const pausedElapsed = (activeSession.pausedSeconds ?? 0) + (activeSession.pausedAt ? Math.floor((Date.now() - new Date(activeSession.pausedAt).getTime()) / 1000) : 0);
-      const elapsed = Math.floor((Date.now() - new Date(activeSession.startedAt).getTime()) / 1000) - pausedElapsed;
-      setSecondsLeft(Math.max(0, activeSession.plannedMinutes * 60 - elapsed));
-    }, 0);
-    return () => window.clearTimeout(id);
+    if (!activeSession) return;
+    let expired = false;
+    const tick = () => {
+      if (expired) return;
+      const remainingSeconds = focusSecondsLeft(activeSession);
+      setSecondsLeft(remainingSeconds);
+      if (remainingSeconds === 0 && !activeSession.pausedAt) {
+        expired = true;
+        window.clearInterval(interval);
+        setOutcomeSecondsLeft((current) => current ?? 0);
+      }
+    };
+    const interval = activeSession.pausedAt ? undefined : window.setInterval(tick, 1000);
+    const initialTick = window.setTimeout(tick, 0);
+    document.addEventListener("visibilitychange", tick);
+    return () => {
+      window.clearTimeout(initialTick);
+      window.clearInterval(interval);
+      document.removeEventListener("visibilitychange", tick);
+    };
   }, [activeSession]);
-
-  useEffect(() => {
-    if (!activeSession || activeSession.pausedAt || outcomeOpen) return;
-    const interval = window.setInterval(() => setSecondsLeft((current) => {
-      if (current <= 1) { window.clearInterval(interval); setOutcomeOpen(true); return 0; }
-      return current - 1;
-    }), 1000);
-    return () => window.clearInterval(interval);
-  }, [activeSession, outcomeOpen]);
 
   function begin(task: Task, minutes: number) {
     setSelectedTask(task.id);
     setCustomMinutes(minutes);
     startFocus(task.id, minutes);
-    setOutcomeOpen(false);
+    setOutcomeSecondsLeft(null);
   }
 
   function finish(outcome: FocusOutcome) {
-    const session = activeSession;
-    const actualMinutes = actual ? Number(actual) : outcome === "skipped" ? 0 : session ? Math.max(0, session.plannedMinutes - Math.ceil(secondsLeft / 60)) : undefined;
+    if (!activeSession || outcomeSecondsLeft === null) return;
+    const elapsedMinutes = Math.floor((activeSession.plannedMinutes * 60 - outcomeSecondsLeft) / 60);
+    const actualMinutes = actual ? Number(actual) : outcome === "skipped" ? 0 : Math.max(0, elapsedMinutes);
     finishFocus(outcome, actualMinutes, remaining ? Number(remaining) : undefined);
-    setOutcomeOpen(false);
+    setOutcomeSecondsLeft(null);
     setActual("");
     setRemaining("");
     router.push(outcome === "completed" ? "/today" : "/timeline");
@@ -82,12 +88,12 @@ export function FocusScreen() {
     <main className="focus-body">
       <div className="focus-task-area"><span className="focus-level"><LevelTag level={activeTask.reasoningLevel} /></span><h1>{activeTask.title}</h1><p>{activeTask.microStep}</p>
         <div className="focus-clock-wrap"><div className="focus-clock mono" aria-live="off">{clock(secondsLeft)}</div><span className="focus-clock-label">remaining</span><div className="focus-progress"><i style={{ width: `${elapsedPercent}%` }} /></div></div>
-        <div className="focus-controls"><button className="pause-control" onClick={toggleFocusPause} aria-label={activeSession.pausedAt ? "Resume timer" : "Pause timer"}>{activeSession.pausedAt ? <Play size={20} fill="currentColor" /> : <Pause size={20} fill="currentColor" />}</button><button className="focus-done" onClick={() => setOutcomeOpen(true)}><Check size={16} /> Finish session</button></div>
+        <div className="focus-controls"><button className="pause-control" onClick={toggleFocusPause} aria-label={activeSession.pausedAt ? "Resume timer" : "Pause timer"}>{activeSession.pausedAt ? <Play size={20} fill="currentColor" /> : <Pause size={20} fill="currentColor" />}</button><button className="focus-done" onClick={() => setOutcomeSecondsLeft(focusSecondsLeft(activeSession))}><Check size={16} /> Finish session</button></div>
         <div className="focus-footnote"><Shield size={14} /> A timer is a guide. You’re in control of your time.</div>
       </div>
       <aside className="focus-next"><span className="eyebrow">Next up</span>{suggested ? <div className="focus-next-item"><span className="next-radio" /><span><b>{suggested.title}</b><small>{recs.find((item) => item.taskId === suggested.id)?.durationMinutes ?? 25} min · L{suggested.reasoningLevel}</small></span></div> : <p>There’s no other ready task after this one.</p>}</aside>
     </main>
-    {outcomeOpen && <div className="modal-backdrop focus-outcome-backdrop"><section className="outcome-modal surface" role="dialog" aria-modal="true" aria-labelledby="outcome-title"><div className="modal-head"><div><span className="eyebrow">Session update</span><h2 id="outcome-title">How did it go?</h2></div><button className="icon-button" onClick={() => setOutcomeOpen(false)} aria-label="Close outcome"><X size={17} /></button></div><p className="outcome-task-name">{activeTask.title}</p><div className="outcome-options"><button onClick={() => finish("completed")}><Check size={16} /><b>Completed</b><small>That task is done</small></button><button onClick={() => finish("partial")}><Clock3 size={16} /><b>Partially done</b><small>Keep the remaining work</small></button><button onClick={() => finish("blocked")}><TriangleAlertIcon /><b>Blocked</b><small>Something is in the way</small></button><button onClick={() => finish("skipped")}><SkipForward size={16} /><b>Did not start</b><small>Replan around it</small></button></div><div className="outcome-inputs"><label>Actual focus time <span><input type="number" min="0" max="600" value={actual} onChange={(event) => setActual(event.target.value)} placeholder={`${Math.max(0, activeSession.plannedMinutes - Math.ceil(secondsLeft / 60))}`} /> min</span></label><label>Remaining effort <span><input type="number" min="0" max="600" value={remaining} onChange={(event) => setRemaining(event.target.value)} placeholder={`${activeTask.remainingMinutes}`} /> min</span></label></div></section></div>}
+    {outcomeSecondsLeft !== null && <div className="modal-backdrop focus-outcome-backdrop"><section className="outcome-modal surface" role="dialog" aria-modal="true" aria-labelledby="outcome-title"><div className="modal-head"><div><span className="eyebrow">Session update</span><h2 id="outcome-title">How did it go?</h2></div><button className="icon-button" onClick={() => setOutcomeSecondsLeft(null)} aria-label="Close outcome"><X size={17} /></button></div><p className="outcome-task-name">{activeTask.title}</p><div className="outcome-options"><button onClick={() => finish("completed")}><Check size={16} /><b>Completed</b><small>That task is done</small></button><button onClick={() => finish("partial")}><Clock3 size={16} /><b>Partially done</b><small>Keep the remaining work</small></button><button onClick={() => finish("blocked")}><TriangleAlertIcon /><b>Blocked</b><small>Something is in the way</small></button><button onClick={() => finish("skipped")}><SkipForward size={16} /><b>Did not start</b><small>Replan around it</small></button></div><div className="outcome-inputs"><label>Actual focus time <span><input type="number" min="0" max="600" value={actual} onChange={(event) => setActual(event.target.value)} placeholder={`${Math.max(0, activeSession.plannedMinutes - Math.ceil(outcomeSecondsLeft / 60))}`} /> min</span></label><label>Remaining effort <span><input type="number" min="0" max="600" value={remaining} onChange={(event) => setRemaining(event.target.value)} placeholder={`${activeTask.remainingMinutes}`} /> min</span></label></div></section></div>}
   </div>;
 }
 

@@ -78,16 +78,13 @@ body { font-size: 15px; }
 .button-primary:hover { background: var(--action-hover); border-color: var(--action-hover); }
 button:disabled { color: var(--disabled); opacity: .65; }
 .button-primary:disabled { background: var(--soft); border-color: var(--border); color: var(--disabled); }
-.button, .icon-button, .task-check, .nav-link, .micro-step { transition: background-color var(--motion-feedback) ease, border-color var(--motion-feedback) ease, color var(--motion-feedback) ease; }
+.button, .icon-button, .task-check, .nav-link { transition: background-color var(--motion-feedback) ease, border-color var(--motion-feedback) ease, color var(--motion-feedback) ease; }
 .button:active:not(:disabled), .icon-button:active:not(:disabled) { filter: brightness(.94); }
 .app-frame, .sidebar { background: var(--paper); }
 .brand { gap: 9px; font-family: "Manrope", sans-serif; font-weight: 800; letter-spacing: -.035em; font-size: 23px; line-height: 1; }
 .brand-symbol { display: block; width: 28px; height: 28px; flex: 0 0 auto; }
 .focus-wordmark { font-family: "Manrope", sans-serif; font-size: 17px; font-weight: 800; letter-spacing: -.035em; }
 .focus-wordmark .brand-symbol { width: 24px; height: 24px; }
-.side-quote-mark .brand-symbol { width: 25px; height: 25px; }
-.side-quote-mark .brand-symbol rect { fill: transparent; }
-.side-quote-mark .brand-symbol path { stroke: #ffffff80; }
 .nav-link { min-height: 44px; }
 .nav-link.active, .settings-nav a.selected { background: var(--accent-soft); color: var(--accent); }
 .nav-link.active::before { background: var(--accent); }
@@ -95,10 +92,6 @@ button:disabled { color: var(--disabled); opacity: .65; }
 .page-heading p { line-height: 1.6; }
 .recommendation { border: 1px solid var(--border); padding: 24px; }
 
-.recommendation-title-row h2 { font-weight: 750; }
-.micro-step { background: var(--soft); }
-.micro-step:hover { background: var(--accent-soft); border-color: var(--accent-border); }
-.factor-track i { background: var(--blue); }
 .insights-reflection { background: var(--warm-soft); }
 .reflection-icon { background: var(--brand-apricot); color: var(--brand-charcoal); }
 
@@ -135,14 +128,14 @@ button:disabled { color: var(--disabled); opacity: .65; }
 .insights-method, .insights-chart-head p, .insights-chart-empty,
 .insights-metric small, .insights-metric > span:last-child,
 .insights-reflection small, .settings-field > small, .settings-checkbox small,
-.inbox-task-main > p, .form-hint, .recommendation-copy { font-size: 12px; line-height: 1.6; }
+.inbox-task-main > p, .form-hint { font-size: 12px; line-height: 1.6; }
 .insights-suggestion .button, .insights-no-suggestions .button, .insights-no-tasks .button { min-height: 44px; font-size: 12px; }
 @media (max-width: 760px) {
   .mobile-focus-shortcut { display: inline-flex; align-self: flex-end; align-items: center; gap: 8px; min-height: 44px; margin: 0 16px calc(80px + env(safe-area-inset-bottom)); padding: 0 16px; border: 1px solid var(--border); border-radius: var(--radius-control); background: var(--surface); color: var(--accent); font-weight: 600; }
   .mobile-nav a.active { color: var(--accent); background: var(--accent-soft); border-radius: var(--radius-control); }
   .recommendation { padding: 18px; }
   .page-heading p, .insights-heading p { font-size: 13px; }
-  .button, .action-row .button, .complete-action, .filter-toggle, .filter-tabs button,
+  .button, .filter-toggle, .filter-tabs button,
   .settings-nav a, .timeline-availability button, .focus-done { min-height: 44px; }
   .icon-button, .task-row-actions .icon-button, .task-check, .capture-submit { min-width: 44px; width: 44px; height: 44px; }
   .inbox-row { padding-bottom: 58px; }

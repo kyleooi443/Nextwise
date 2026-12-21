@@ -4,6 +4,7 @@ import { FormEvent, useState } from "react";
 import { Check, ChevronDown, Mic, X } from "lucide-react";
 import { useNextwise } from "@/components/app-provider";
 import { addDaysToDayKey, dayKeyInTimeZone, localDateTimeToInstant } from "@/lib/date-time";
+import { createsDependencyCycle } from "@/lib/task-dependencies";
 import type { Task, TaskDraft } from "@/types/nextwise";
 
 function localDate(value?: string, timeZone?: string) {
@@ -52,6 +53,10 @@ export function TaskEditor({ task, initialText = "", onClose }: { task?: Task; i
     const parsed = parseCapture(title || quick, timeZone);
     const cleanTitle = (title || parsed.title).trim();
     if (!cleanTitle) { setError("Add a task name to continue."); return; }
+    if (task && dependency && createsDependencyCycle(state.tasks, task.id, dependency)) {
+      setError("Choose a different dependency. These tasks would block each other.");
+      return;
+    }
     const deadlineAt = deadline ? new Date(`${deadline}T23:59:00`).toISOString() : parsed.deadlineAt;
     const draft: TaskDraft = {
       title: cleanTitle,

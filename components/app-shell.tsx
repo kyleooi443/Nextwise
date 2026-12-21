@@ -27,7 +27,7 @@ function Brand() {
 export function AppShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
-  const { state, resetDemo } = useNextwise();
+  const { state, resetDemo, storageWarning } = useNextwise();
   const [query, setQuery] = useState("");
   const [profileOpen, setProfileOpen] = useState(false);
   const [noticeOpen, setNoticeOpen] = useState(false);
@@ -35,6 +35,10 @@ export function AppShell({ children }: { children: ReactNode }) {
   const [mobileOpen, setMobileOpen] = useState(false);
   const searchRef = useRef<HTMLInputElement>(null);
   const active = items.find((item) => item.href === pathname)?.key ?? "today";
+  const revision = state.revisions[0];
+  const showPlanBanner = revision && !revision.accepted && !revision.undoneAt
+    && revision.id !== dismissedRevisionId
+    && (active !== "today" || !state.preferences.contextPanelOpen);
 
   useEffect(() => {
     function onShortcut(event: KeyboardEvent) {
@@ -61,7 +65,6 @@ export function AppShell({ children }: { children: ReactNode }) {
           {items.map(({ label, href, key, icon: Icon }) => <Link key={key} href={href} className={`nav-link ${active === key ? "active" : ""}`} aria-current={active === key ? "page" : undefined}><Icon size={17} strokeWidth={1.8} /><span>{label}</span>{key === "inbox" && <small>{state.tasks.filter((task) => task.status === "todo").length}</small>}</Link>)}
         </nav>
         <div className="sidebar-foot">
-          <div className="side-quote"><span className="side-quote-mark" aria-hidden="true"><BrandSymbol /></span><p>Stop planning.<br />Start doing.</p><span className="side-quote-rule" /></div>
           <button className="profile-row" onClick={() => setProfileOpen((value) => !value)} aria-expanded={profileOpen}><span className="avatar">{state.preferences.name.split(" ").map((part) => part[0]).slice(0, 2).join("")}</span><span className="profile-name"><b>{state.preferences.name}</b><small>Personal workspace</small></span><ChevronDown size={15} /></button>
           {profileOpen && <div className="profile-menu"><Link href="/settings" onClick={() => setProfileOpen(false)}><UserRound size={15} /> Profile & preferences</Link><button onClick={() => { resetDemo(); setProfileOpen(false); }}><ListTodo size={15} /> Reset demo data</button><SignOutButton /></div>}
         </div>
@@ -70,14 +73,17 @@ export function AppShell({ children }: { children: ReactNode }) {
       <div className="app-main">
         <header className="topbar">
           <button className="mobile-menu icon-button" aria-label="Open navigation" onClick={() => setMobileOpen(true)}><Menu size={19} /></button>
-          <form className="global-search" onSubmit={search} role="search"><Search size={16} /><input ref={searchRef} value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search tasks, projects, or ask anything..." aria-label="Search tasks" /><span className="search-shortcut"><Command size={12} /> K</span></form>
+          <form className="global-search" onSubmit={search} role="search"><Search size={16} /><input ref={searchRef} value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search tasks or projects…" aria-label="Search tasks or projects" /><span className="search-shortcut"><Command size={12} /> K</span></form>
           <div className="topbar-actions">
             <div className="notice-wrap"><button className="icon-button" aria-label="Notifications" aria-expanded={noticeOpen} onClick={() => setNoticeOpen((value) => !value)}><Bell size={17} />{state.revisions.some((revision) => !revision.accepted) && <i className="notification-dot" />}</button>{noticeOpen && <div className="notice-popover"><b>Today at a glance</b><p>{state.tasks.filter((task) => task.status === "todo").length} tasks ready to work on</p>{state.revisions[0] && <p className="notice-update">{state.revisions[0].explanation}</p>}<Link href="/timeline" onClick={() => setNoticeOpen(false)}>View timeline</Link></div>}</div>
             <button className="top-profile" onClick={() => router.push("/settings")} aria-label="Open profile and settings"><span className="avatar">{state.preferences.name.split(" ").map((part) => part[0]).slice(0, 2).join("")}</span><span>{state.preferences.name}</span><ChevronDown size={14} /></button>
           </div>
         </header>
-        {state.revisions[0] && !state.revisions[0].accepted && state.revisions[0].id !== dismissedRevisionId && <div className="plan-banner"><span className="banner-marker" /><span>{state.revisions[0].explanation}</span><Link href="/timeline">Review plan</Link><button className="icon-button" aria-label="Dismiss plan update" onClick={() => setDismissedRevisionId(state.revisions[0].id)}><X size={14} /></button></div>}
-        <main id="main-content" className="main-content">{children}</main>
+        {showPlanBanner && <div className="plan-banner"><span className="banner-marker" /><span>{revision.explanation}</span><Link href="/timeline">Review plan</Link><button className="icon-button" aria-label="Dismiss plan update" onClick={() => setDismissedRevisionId(revision.id)}><X size={14} /></button></div>}
+        <main id="main-content" className="main-content">
+          {storageWarning && <div className="storage-warning" role="status">Browser storage could not be read or saved. Changes are available for this session only.</div>}
+          {children}
+        </main>
         {active !== "today" && active !== "focus" && <Link className="mobile-focus-shortcut" href="/focus"><Focus size={16} /><span>Focus</span></Link>}
         <nav className="mobile-nav" aria-label="Mobile navigation">{mobileItems.map(({ label, href, key, icon: Icon }) => <Link key={key} href={href} className={active === key ? "active" : ""} aria-current={active === key ? "page" : undefined}><Icon size={19} strokeWidth={1.9} /><span>{label}</span></Link>)}</nav>
       </div>

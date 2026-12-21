@@ -4,8 +4,9 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { ArrowRight, BarChart3, Check, Clock3, Quote, Target } from "lucide-react";
 import { useNextwise } from "@/components/app-provider";
+import { FocusCalendar } from "@/components/insights/focus-calendar";
 import { addDaysToDayKey, dayKeyInTimeZone, localDateTimeToInstant } from "@/lib/date-time";
-import { deriveInsightReport, getDailyReflection, type InsightDay, type InsightReport } from "@/lib/insights";
+import { deriveFocusCalendar, deriveInsightReport, getDailyReflection, type InsightDay, type InsightReport } from "@/lib/insights";
 
 const OUTCOME_LABELS = ["completed", "partial", "blocked", "skipped"] as const;
 const OUTCOME_COLORS: Record<(typeof OUTCOME_LABELS)[number], string> = { completed: "var(--chart-completed)", partial: "var(--chart-partial)", blocked: "var(--chart-blocked)", skipped: "var(--chart-skipped)" };
@@ -67,6 +68,7 @@ export default function InsightsPage() {
   }, [timeZone, now]);
   if (!hydrated) return <div className="loading-line">Loading your insights…</div>;
   const report = deriveInsightReport(state, rangeDays, now);
+  const calendar = deriveFocusCalendar(state, now);
   const reflection = getDailyReflection(now, timeZone);
   const openTaskCount = state.tasks.filter((task) => task.status !== "completed").length;
   return <div className="insights-screen">
@@ -80,6 +82,7 @@ export default function InsightsPage() {
       <article className="insights-metric surface"><span className="insights-metric-icon metric-complete"><Check size={16} /></span><small>Completed</small><b>{report.metrics.completedSessions}</b><span>sessions marked complete</span></article>
       <article className="insights-metric surface"><span className="insights-metric-icon metric-average"><Target size={16} /></span><small>Average session</small><b>{report.metrics.averageActualMinutes === undefined ? "—" : durationLabel(report.metrics.averageActualMinutes)}</b><span>{report.metrics.averageActualMinutes === undefined ? "no duration recorded" : "per session with actual time"}</span></article>
     </div>
+    <FocusCalendar days={calendar} />
     <div className="insights-charts"><FocusChart days={report.focusByDay} rangeDays={rangeDays} totalMinutes={report.metrics.focusMinutes} /><OutcomeChart report={report} /></div>
     <section className="insights-reflection surface"><span className="reflection-icon"><Quote size={18} /></span><div><span className="eyebrow">A thought for today</span><blockquote>{reflection.text}</blockquote><small>{reflection.dayKey}</small></div></section>
     <section className="insights-suggestions-section">

@@ -30,33 +30,56 @@ const REFLECTIONS = [
   "Start with what you can move forward now.",
 ];
 
-function isEndedInRange(session: FocusSession, keys: Set<string>, timeZone: string): boolean {
-  return Boolean(session.endedAt && keys.has(dayKeyInTimeZone(session.endedAt, timeZone)));
+function collectFocusDays(sessions: FocusSession[], start: string, dayCount: number, timeZone: string) {
+  const days = new Map(Array.from({ length: dayCount }, (_, index) => {
+    const dateKey = addDaysToDayKey(start, index);
+    return [dateKey, { dateKey, label: "", minutes: 0, sessionCount: 0 }];
+  }));
+  const rangedSessions: FocusSession[] = [];
+  let actualMinutesTotal = 0;
+  let actualMinutesCount = 0;
+
+  for (const session of sessions) {
+    if (!session.endedAt || !Number.isFinite(Date.parse(session.endedAt))) continue;
+    const day = days.get(dayKeyInTimeZone(session.endedAt, timeZone));
+    if (!day) continue;
+    rangedSessions.push(session);
+    day.sessionCount += 1;
+    const minutes = session.actualMinutes;
+    if (typeof minutes === "number" && Number.isFinite(minutes) && minutes >= 0) {
+      day.minutes += minutes;
+      actualMinutesTotal += minutes;
+      actualMinutesCount += 1;
+    }
+  }
+
+  return { days: [...days.values()], rangedSessions, actualMinutesTotal, actualMinutesCount };
+}
+
+export function deriveFocusCalendar(
+  state: Pick<AppState, "sessions" | "preferences">,
+  now = new Date(),
+) {
+  const timeZone = state.preferences.timezone;
+  const today = dayKeyInTimeZone(now, timeZone);
+  const weekday = new Date(`${today}T12:00:00.000Z`).getUTCDay();
+  const daysSinceMonday = (weekday + 6) % 7;
+  const daysBeforeToday = 11 * 7 + daysSinceMonday;
+  const start = addDaysToDayKey(today, -daysBeforeToday);
+  return collectFocusDays(state.sessions, start, daysBeforeToday + 1, timeZone).days;
 }
 
 export function deriveInsightReport(state: AppState, rangeDays: 7 | 30, now: Date = new Date()): InsightReport {
   const timeZone = state.preferences.timezone;
   const today = dayKeyInTimeZone(now, timeZone);
   const firstDay = addDaysToDayKey(today, -(rangeDays - 1));
-  const dateKeys = Array.from({ length: rangeDays }, (_, index) => addDaysToDayKey(firstDay, index));
-  const dayMap = new Map(dateKeys.map((dateKey) => [dateKey, { dateKey, label: "", minutes: 0, sessionCount: 0 }]));
-  const range = new Set(dateKeys);
-  const rangedSessions = state.sessions.filter((session) => isEndedInRange(session, range, timeZone));
+  const { days, rangedSessions, actualMinutesTotal, actualMinutesCount } = collectFocusDays(state.sessions, firstDay, rangeDays, timeZone);
   const outcomes: Record<FocusOutcome, number> = { completed: 0, partial: 0, blocked: 0, skipped: 0 };
-  let actualMinutesTotal = 0;
-  let actualMinutesCount = 0;
   for (const session of rangedSessions) {
-    const day = dayMap.get(dayKeyInTimeZone(session.endedAt!, timeZone))!;
-    day.sessionCount += 1;
-    if (typeof session.actualMinutes === "number" && Number.isFinite(session.actualMinutes) && session.actualMinutes >= 0) {
-      day.minutes += session.actualMinutes;
-      actualMinutesTotal += session.actualMinutes;
-      actualMinutesCount += 1;
-    }
     if (OUTCOMES.includes(session.outcome as FocusOutcome)) outcomes[session.outcome as FocusOutcome] += 1;
   }
   const labels = new Intl.DateTimeFormat("en-US", { timeZone: "UTC", ...(rangeDays === 7 ? { weekday: "short" } : {}), month: rangeDays === 7 ? "short" : "numeric", day: "numeric" });
-  const focusByDay = [...dayMap.values()].map((day) => ({ ...day, label: labels.format(new Date(`${day.dateKey}T12:00:00.000Z`)) }));
+  const focusByDay = days.map((day) => ({ ...day, label: labels.format(new Date(`${day.dateKey}T12:00:00.000Z`)) }));
   const eligible = rangedSessions.filter((session) => OUTCOMES.includes(session.outcome as FocusOutcome)
     && session.outcome !== "skipped"
     && typeof session.actualMinutes === "number"
