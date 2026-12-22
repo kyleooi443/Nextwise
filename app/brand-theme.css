@@ -139,8 +139,6 @@ button:disabled { color: var(--disabled); opacity: .65; }
   .button, .filter-toggle, .filter-tabs button,
   .settings-nav a, .timeline-availability button, .focus-done { min-height: 44px; }
   .icon-button, .task-row-actions .icon-button, .task-check, .capture-submit { min-width: 44px; width: 44px; height: 44px; }
-  .inbox-row { padding-bottom: 58px; }
-  .inbox-task-main { padding-right: 40px; }
   .quick-capture { min-height: 58px; }
   .field, .global-search input, .quick-capture input { font-size: 16px; }
   .focus-toolbar { padding-inline: 8px; }
