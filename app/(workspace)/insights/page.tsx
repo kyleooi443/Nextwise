@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { ArrowRight, BarChart3, Check, Clock3, Quote, Target } from "lucide-react";
+import { ArrowRight, Quote } from "lucide-react";
 import { useNextwise } from "@/components/app-provider";
 import { FocusCalendar } from "@/components/insights/focus-calendar";
 import { addDaysToDayKey, dayKeyInTimeZone, localDateTimeToInstant } from "@/lib/date-time";
@@ -10,47 +10,56 @@ import { deriveFocusCalendar, deriveInsightReport, getDailyReflection, type Insi
 
 const OUTCOME_LABELS = ["completed", "partial", "blocked", "skipped"] as const;
 const OUTCOME_COLORS: Record<(typeof OUTCOME_LABELS)[number], string> = { completed: "var(--chart-completed)", partial: "var(--chart-partial)", blocked: "var(--chart-blocked)", skipped: "var(--chart-skipped)" };
+const shortDate = new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric", timeZone: "UTC" });
+
+function reportDate(dateKey: string) {
+  return new Date(`${dateKey}T12:00:00Z`);
+}
 
 function durationLabel(minutes?: number) {
   if (minutes === undefined || !minutes) return "0 min";
   const hours = Math.floor(minutes / 60);
   const remainder = minutes % 60;
-  return hours ? `${hours}h${remainder ? ` ${remainder}m` : ""}` : `${minutes} min`;
+  return hours ? `${hours} hr${remainder ? ` ${remainder} min` : ""}` : `${minutes} min`;
 }
 
 function FocusChart({ days, rangeDays, totalMinutes }: { days: InsightDay[]; rangeDays: 7 | 30; totalMinutes: number }) {
-  const max = Math.max(15, Math.ceil(Math.max(...days.map((day) => day.minutes), 0) / 15) * 15);
-  const labelEvery = rangeDays === 7 ? 1 : 5;
-  const values = days.map((day) => `${day.dateKey}: ${day.minutes} minutes across ${day.sessionCount} sessions`).join("; ");
+  const max = Math.max(30, Math.ceil(Math.max(...days.map((day) => day.minutes)) / 30) * 30);
   return <section className="insights-chart surface" aria-labelledby="focus-chart-title">
-    <div className="insights-chart-head"><div><span className="insights-chart-icon"><Clock3 size={16} /></span><div><h2 id="focus-chart-title">Focus time by day</h2><p>Actual minutes from ended focus sessions</p></div></div><b>{durationLabel(totalMinutes)}</b></div>
-    {totalMinutes === 0 && <p className="insights-chart-empty">No focus minutes recorded in this range. The daily baseline is shown below. <Link href="/focus">Start a focus session</Link></p>}
-    <div className="focus-chart-plot" role="img" aria-label={`Daily focus minutes. Scale is zero to ${max} minutes. ${values}`}>
-      <div className="focus-chart-axis" aria-hidden="true"><span>{max}</span><span>{Math.round(max / 2)}</span><span>0</span></div>
-      <div className="focus-chart-bars" style={{ gridTemplateColumns: `repeat(${days.length}, minmax(0, 1fr))` }}>
-        {days.map((day, index) => {
-          const showTick = rangeDays === 7 || index % labelEvery === 0 || index === days.length - 1;
-          const tick = rangeDays === 7 ? day.label.slice(0, 3) : `${Number(day.dateKey.slice(5, 7))}/${Number(day.dateKey.slice(8))}`;
-          return <div className="focus-chart-day" key={day.dateKey} title={`${day.dateKey}: ${day.minutes} min · ${day.sessionCount} ${day.sessionCount === 1 ? "session" : "sessions"}`}>
-            <div className="focus-chart-track"><i className={day.minutes ? "focus-chart-bar" : "focus-chart-zero"} style={{ height: `${day.minutes ? Math.max(2, day.minutes / max * 100) : 1}%` }} /></div>
-            <span className="focus-chart-tick">{showTick ? tick : ""}</span>
-          </div>;
-        })}
+    <h3 id="focus-chart-title">Focus time by day</h3>
+    {totalMinutes === 0 ? <div className="insights-chart-empty">
+      <p>No focus minutes recorded in this range.</p>
+      <Link href="/focus">Start a focus session <ArrowRight size={14} aria-hidden="true" /></Link>
+    </div> : <>
+      <div className="focus-chart-plot" aria-hidden="true">
+        <div className="focus-chart-axis"><span>{max} min</span><span>{max / 2}</span><span>0</span></div>
+        <div className="focus-chart-bars" style={{ gridTemplateColumns: `repeat(${days.length}, minmax(0, 1fr))` }}>
+          {days.map((day, index) => {
+            const showTick = rangeDays === 7 || (index % 7 === 0 && index < days.length - 4) || index === days.length - 1;
+            const tick = rangeDays === 7 ? day.label.slice(0, 3) : `${Number(day.dateKey.slice(5, 7))}/${Number(day.dateKey.slice(8))}`;
+            return <div className="focus-chart-day" key={day.dateKey} title={`${day.dateKey}: ${day.minutes} min · ${day.sessionCount} ${day.sessionCount === 1 ? "session" : "sessions"}`}>
+              <div className="focus-chart-track">{day.minutes > 0 && <i className="focus-chart-bar" style={{ height: `${day.minutes / max * 100}%` }} />}</div>
+              <span className="focus-chart-tick">{showTick ? tick : ""}</span>
+            </div>;
+          })}
+        </div>
       </div>
-    </div>
-    <ul className="sr-only">{days.map((day) => <li key={day.dateKey}>{day.dateKey}: {day.minutes} focus minutes from {day.sessionCount} sessions</li>)}</ul>
+      <ul className="sr-only">{days.map((day) => <li key={day.dateKey}>{day.dateKey}: {day.minutes} focus minutes from {day.sessionCount} sessions</li>)}</ul>
+    </>}
   </section>;
 }
 
 function OutcomeChart({ report }: { report: InsightReport }) {
-  const max = Math.max(1, ...OUTCOME_LABELS.map((key) => report.outcomes[key]));
+  const total = report.metrics.endedSessions;
   return <section className="insights-chart surface" aria-labelledby="outcome-chart-title">
-    <div className="insights-chart-head"><div><span className="insights-chart-icon outcomes-icon"><BarChart3 size={16} /></span><div><h2 id="outcome-chart-title">Session outcomes</h2><p>Recorded results in this range</p></div></div><b>{report.metrics.endedSessions} total</b></div>
-    {!report.metrics.endedSessions && <p className="insights-chart-empty">Outcome counts begin after you finish a focus session. <Link href="/focus">Start a focus session</Link></p>}
-    <div className="outcome-chart-list" role="img" aria-label={OUTCOME_LABELS.map((key) => `${key}: ${report.outcomes[key]}`).join(", ")}>
-      {OUTCOME_LABELS.map((key) => <div className="outcome-chart-row" key={key}><span className="outcome-chart-name"><i style={{ background: OUTCOME_COLORS[key] }} />{key}</span><div className="outcome-track" aria-hidden="true"><i style={{ width: `${(report.outcomes[key] / max) * 100}%`, background: OUTCOME_COLORS[key] }} /></div><b>{report.outcomes[key]}</b></div>)}
-    </div>
-    <ul className="sr-only">{OUTCOME_LABELS.map((key) => <li key={key}>{key}: {report.outcomes[key]} sessions</li>)}</ul>
+    <h3 id="outcome-chart-title">Session outcomes</h3>
+    {total ? <ul className="outcome-chart-list">
+      {OUTCOME_LABELS.map((key) => <li className="outcome-chart-row" key={key}>
+        <span className="outcome-chart-name">{key}</span>
+        <div className="outcome-track" aria-hidden="true"><i style={{ width: `${(report.outcomes[key] / total) * 100}%`, background: OUTCOME_COLORS[key] }} /></div>
+        <b>{report.outcomes[key]}</b>
+      </li>)}
+    </ul> : <div className="insights-chart-empty"><p>No sessions ended in this range.</p></div>}
   </section>;
 }
 
@@ -68,22 +77,29 @@ export default function InsightsPage() {
   }, [timeZone, now]);
   if (!hydrated) return <div className="loading-line">Loading your insights…</div>;
   const report = deriveInsightReport(state, rangeDays, now);
+  const reportPeriod = shortDate.formatRange(reportDate(report.focusByDay[0].dateKey), reportDate(report.focusByDay[rangeDays - 1].dateKey));
   const calendar = deriveFocusCalendar(state, now);
   const reflection = getDailyReflection(now, timeZone);
   const openTaskCount = state.tasks.filter((task) => task.status !== "completed").length;
   return <div className="insights-screen">
-    <div className="page-heading insights-heading"><div><div className="date-line">Patterns from your own activity</div><h1>Insights</h1><p>Useful context from focus sessions recorded on this device.</p></div>
-      <div className="insights-range" role="group" aria-label="Insights date range"><button type="button" aria-pressed={rangeDays === 7} className={rangeDays === 7 ? "selected" : ""} onClick={() => setRangeDays(7)}>7 days</button><button type="button" aria-pressed={rangeDays === 30} className={rangeDays === 30 ? "selected" : ""} onClick={() => setRangeDays(30)}>30 days</button></div>
-    </div>
-    <p className="insights-period">Last {rangeDays} days · ending today in {timeZone}</p>
-    <div className="insights-metrics" aria-label="Summary metrics">
-      <article className="insights-metric surface"><span className="insights-metric-icon metric-focus"><Clock3 size={16} /></span><small>Focus time</small><b>{durationLabel(report.metrics.focusMinutes)}</b><span>actual recorded minutes</span></article>
-      <article className="insights-metric surface"><span className="insights-metric-icon metric-sessions"><BarChart3 size={16} /></span><small>Ended sessions</small><b>{report.metrics.endedSessions}</b><span>in this date range</span></article>
-      <article className="insights-metric surface"><span className="insights-metric-icon metric-complete"><Check size={16} /></span><small>Completed</small><b>{report.metrics.completedSessions}</b><span>sessions marked complete</span></article>
-      <article className="insights-metric surface"><span className="insights-metric-icon metric-average"><Target size={16} /></span><small>Average session</small><b>{report.metrics.averageActualMinutes === undefined ? "—" : durationLabel(report.metrics.averageActualMinutes)}</b><span>{report.metrics.averageActualMinutes === undefined ? "no duration recorded" : "per session with actual time"}</span></article>
-    </div>
+    <div className="page-heading insights-heading"><h1>Insights</h1></div>
     <FocusCalendar days={calendar} />
-    <div className="insights-charts"><FocusChart days={report.focusByDay} rangeDays={rangeDays} totalMinutes={report.metrics.focusMinutes} /><OutcomeChart report={report} /></div>
+    <section className="insights-stats" aria-labelledby="insights-stats-title">
+      <div className="insights-stats-head">
+        <div><h2 id="insights-stats-title">Focus stats</h2><p className="insights-period">{reportPeriod}</p></div>
+        <div className="insights-range" role="group" aria-label="Focus stats date range">
+          <button type="button" aria-pressed={rangeDays === 7} onClick={() => setRangeDays(7)}>7 days</button>
+          <button type="button" aria-pressed={rangeDays === 30} onClick={() => setRangeDays(30)}>30 days</button>
+        </div>
+      </div>
+      <dl className="insights-metrics surface">
+        <div className="insights-metric"><dt>Focus time</dt><dd>{durationLabel(report.metrics.focusMinutes)}</dd></div>
+        <div className="insights-metric"><dt>Ended sessions</dt><dd>{report.metrics.endedSessions}</dd></div>
+        <div className="insights-metric"><dt>Completed sessions</dt><dd>{report.metrics.completedSessions}</dd></div>
+        <div className="insights-metric"><dt>Average session</dt><dd>{report.metrics.averageActualMinutes === undefined ? "—" : durationLabel(report.metrics.averageActualMinutes)}</dd></div>
+      </dl>
+      <div className="insights-charts"><FocusChart days={report.focusByDay} rangeDays={rangeDays} totalMinutes={report.metrics.focusMinutes} /><OutcomeChart report={report} /></div>
+    </section>
     <section className="insights-reflection surface"><span className="reflection-icon"><Quote size={18} /></span><div><span className="eyebrow">A thought for today</span><blockquote>{reflection.text}</blockquote><small>{reflection.dayKey}</small></div></section>
     <section className="insights-suggestions-section">
       <div className="insights-section-head"><div><h2>Suggestions</h2><p>Small actions grounded in this date range.</p></div><span>{report.suggestions.length} actions</span></div>

@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
-import { CalendarDays } from "lucide-react";
+import { CalendarDays, ChevronLeft, ChevronRight } from "lucide-react";
 import { focusWaves } from "@/lib/focus-art";
 import type { InsightDay } from "@/lib/insights";
 
@@ -32,7 +32,9 @@ export function FocusCalendar({ days, yearly = false }: { days: InsightDay[]; ye
   const drag = useRef<{ pointerId: number; x: number; scrollLeft: number; moved: boolean } | null>(null);
   const skipClick = useRef(false);
   const today = days[days.length - 1];
-  const selected = days.find((day) => day.dateKey === selectedKey) ?? today;
+  const selectedIndex = days.findIndex((day) => day.dateKey === selectedKey);
+  const currentIndex = selectedIndex < 0 ? days.length - 1 : selectedIndex;
+  const selected = days[currentIndex];
   const leadingDays = (atNoon(days[0].dateKey).getUTCDay() + 6) % 7;
   const weekCount = Math.ceil((leadingDays + days.length) / 7);
   const weeks = Array.from({ length: weekCount }, (_, index) => {
@@ -48,8 +50,26 @@ export function FocusCalendar({ days, yearly = false }: { days: InsightDay[]; ye
 
   useLayoutEffect(() => {
     const scroll = scrollRef.current;
-    if (yearly && scroll) scroll.scrollLeft = scroll.scrollWidth;
+    if (scroll) scroll.scrollLeft = scroll.scrollWidth;
   }, [yearly, today.dateKey]);
+
+  function browseDay(offset: number) {
+    const index = currentIndex + offset;
+    const day = days[index];
+    const scroll = scrollRef.current;
+    const cell = scroll?.querySelector<HTMLButtonElement>(`[data-day-index="${index}"]`);
+    if (!day || !scroll || !cell) return;
+
+    setSelectedKey(day.dateKey);
+    const viewport = scroll.getBoundingClientRect();
+    const bounds = cell.getBoundingClientRect();
+    const gutter = 32;
+    if (bounds.left < viewport.left + gutter) {
+      scroll.scrollLeft += bounds.left - viewport.left - gutter;
+    } else if (bounds.right > viewport.right - 4) {
+      scroll.scrollLeft += bounds.right - viewport.right + 4;
+    }
+  }
 
   function startDrag(event: PointerEvent<HTMLDivElement>) {
     skipClick.current = false;
@@ -107,10 +127,10 @@ export function FocusCalendar({ days, yearly = false }: { days: InsightDay[]; ye
     <section id="focus-activity" className={`focus-calendar surface${yearly ? " focus-calendar-year" : ""}`} aria-labelledby="focus-calendar-title" tabIndex={yearly ? undefined : -1}>
       <header className="focus-calendar-head">
         <div>
-          <span className="focus-calendar-icon"><CalendarDays size={19} aria-hidden="true" /></span>
+          {yearly && <span className="focus-calendar-icon"><CalendarDays size={19} aria-hidden="true" /></span>}
           <div>
             <h2 id="focus-calendar-title">Focus activity</h2>
-            <p>Recorded focus minutes over {yearly ? "12 months" : "12 weeks"}</p>
+            <p>{yearly ? "Recorded focus minutes over 12 months" : "Last 12 weeks"}</p>
           </div>
         </div>
         <span>{(yearly ? monthAndYear : shortDate).format(atNoon(days[0].dateKey))} – {(yearly ? monthAndYear : shortDate).format(atNoon(today.dateKey))}</span>
@@ -142,7 +162,7 @@ export function FocusCalendar({ days, yearly = false }: { days: InsightDay[]; ye
               </thead>
               <tbody>
                 {WEEKDAYS.map((weekday, weekdayIndex) => <tr key={weekday}>
-                  <th scope="row" aria-label={weekday}>{weekday.slice(0, 1)}</th>
+                  <th scope="row" aria-label={weekday}>{weekday.slice(0, yearly ? 1 : 3)}</th>
                   {weeks.map((week) => {
                     const index = week.start + weekdayIndex;
                     const day = days[index];
@@ -162,12 +182,17 @@ export function FocusCalendar({ days, yearly = false }: { days: InsightDay[]; ye
         <div className="focus-calendar-details">
           {yearly && <div className="focus-calendar-art" aria-hidden="true"><pre>{focusWaves}</pre></div>}
           <div aria-live="polite">
-            <time dateTime={selected.dateKey} title={yearly ? fullDate.format(atNoon(selected.dateKey)) : undefined}>
-              {(yearly ? summaryDate : fullDate).format(atNoon(selected.dateKey))}
+            <time dateTime={selected.dateKey} title={fullDate.format(atNoon(selected.dateKey))}>
+              {!yearly && selected === today && "Today · "}
+              {summaryDate.format(atNoon(selected.dateKey))}
             </time>
             <div className="focus-calendar-value"><b>{number.format(selected.minutes)}</b> min</div>
             <p>{selected.sessionCount} {selected.sessionCount === 1 ? "session" : "sessions"} ended</p>
           </div>
+          {!yearly && <div className="focus-calendar-browse" role="group" aria-label="Browse focus activity">
+            <button type="button" aria-label="Previous day" aria-disabled={currentIndex === 0} onClick={() => browseDay(-1)}><ChevronLeft size={17} aria-hidden="true" /></button>
+            <button type="button" aria-label="Next day" aria-disabled={currentIndex === days.length - 1} onClick={() => browseDay(1)}><ChevronRight size={17} aria-hidden="true" /></button>
+          </div>}
           <p className="focus-calendar-total">{activeDays ? `${activeDays} ${activeDays === 1 ? "day" : "days"} with recorded focus` : "No focus minutes in this period"}</p>
         </div>
       </div>
