@@ -112,7 +112,6 @@ html[data-theme="dark"] .outcome-modal,
 html[data-theme="dark"] .insight-card,
 html[data-theme="dark"] .insight-method { background: var(--surface); color: var(--ink); border-color: var(--border); }
 html[data-theme="dark"] .insight-empty-icon { background: #29313a; color: #d0d8e2; }
-html[data-theme="dark"] .focus-screen { background: #101419; }
 html[data-theme="dark"] .timeline-view-toggle button.selected,
 html[data-theme="dark"] .review-period-toggle button.selected,
 html[data-theme="dark"] .capture-submit,

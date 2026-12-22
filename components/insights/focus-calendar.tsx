@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
 import { CalendarDays } from "lucide-react";
+import { focusWaves } from "@/lib/focus-art";
 import type { InsightDay } from "@/lib/insights";
 
 const WEEKDAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
@@ -10,6 +11,7 @@ const fullMonth = new Intl.DateTimeFormat(undefined, { month: "long", timeZone: 
 const monthAndYear = new Intl.DateTimeFormat(undefined, { month: "long", year: "numeric", timeZone: "UTC" });
 const fullDate = new Intl.DateTimeFormat(undefined, { weekday: "long", month: "long", day: "numeric", year: "numeric", timeZone: "UTC" });
 const shortDate = new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric", timeZone: "UTC" });
+const summaryDate = new Intl.DateTimeFormat(undefined, { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" });
 const number = new Intl.NumberFormat(undefined, { maximumFractionDigits: 1 });
 
 function atNoon(dateKey: string) {
@@ -102,7 +104,7 @@ export function FocusCalendar({ days, yearly = false }: { days: InsightDay[]; ye
   }
 
   return (
-    <section id="focus-activity" className={`focus-calendar surface${yearly ? " focus-calendar-year" : ""}`} aria-labelledby="focus-calendar-title" tabIndex={-1}>
+    <section id="focus-activity" className={`focus-calendar surface${yearly ? " focus-calendar-year" : ""}`} aria-labelledby="focus-calendar-title" tabIndex={yearly ? undefined : -1}>
       <header className="focus-calendar-head">
         <div>
           <span className="focus-calendar-icon"><CalendarDays size={19} aria-hidden="true" /></span>
@@ -158,8 +160,11 @@ export function FocusCalendar({ days, yearly = false }: { days: InsightDay[]; ye
         </div>
 
         <div className="focus-calendar-details">
+          {yearly && <div className="focus-calendar-art" aria-hidden="true"><pre>{focusWaves}</pre></div>}
           <div aria-live="polite">
-            <time dateTime={selected.dateKey}>{fullDate.format(atNoon(selected.dateKey))}</time>
+            <time dateTime={selected.dateKey} title={yearly ? fullDate.format(atNoon(selected.dateKey)) : undefined}>
+              {(yearly ? summaryDate : fullDate).format(atNoon(selected.dateKey))}
+            </time>
             <div className="focus-calendar-value"><b>{number.format(selected.minutes)}</b> min</div>
             <p>{selected.sessionCount} {selected.sessionCount === 1 ? "session" : "sessions"} ended</p>
           </div>

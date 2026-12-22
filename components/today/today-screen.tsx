@@ -79,6 +79,7 @@ export function TodayScreen() {
   const urgentTasks = risks.sort((a, b) => Date.parse(a.deadlineAt!) - Date.parse(b.deadlineAt!)).slice(0, 3);
   const recommendation = ranked.find((item) => item.taskId === state.recommendationOverrideId) ?? ranked[0];
   const task = state.tasks.find((item) => item.id === recommendation?.taskId);
+  const suggestedDeadline = task?.deadlineAt ? deadlineLabel(task.deadlineAt, now, timeZone) : undefined;
   const alternatives = ranked.filter((item) => item.taskId !== recommendation?.taskId).slice(0, 3);
   const completed = state.tasks.filter((item) => item.status === "completed").length;
   const revision = state.revisions[0];
@@ -144,18 +145,24 @@ export function TodayScreen() {
 
     {state.preferences.contextPanelOpen && (risks.length > 0 || unavailable.length > 0) && <section className="today-attention" aria-labelledby="attention-title">
       <div className="today-section-head">
-        <h2 id="attention-title"><TriangleAlert size={18} aria-hidden="true" /> Needs attention</h2>
+        <h2 id="attention-title">
+          <span className="attention-icon" aria-hidden="true"><TriangleAlert size={17} /></span>
+          Needs attention
+        </h2>
         <Link href="/inbox">View inbox <ArrowRight size={14} aria-hidden="true" /></Link>
       </div>
       {urgentTasks.length > 0 && <ul className="risk-list">
         {urgentTasks.map((risk) => {
           const deadline = deadlineLabel(risk.deadlineAt!, now, timeZone);
           return <li key={risk.id}>
-            <div className="today-row-detail">
-              <b>{risk.title}</b>
-              <span>{risk.remainingMinutes} min remaining</span>
-            </div>
-            <time className={`tag ${deadline === "Overdue" ? "tag-danger" : "tag-warning"}`} dateTime={risk.deadlineAt}>{deadline}</time>
+            <Link className="risk-task" href={`/inbox?q=${encodeURIComponent(risk.title)}`}>
+              <span className="today-row-detail">
+                <b>{risk.title}</b>
+                <span>{risk.remainingMinutes} min left</span>
+              </span>
+              <time className={`tag ${deadline === "Overdue" ? "tag-danger" : "tag-warning"}`} dateTime={risk.deadlineAt}>{deadline}</time>
+              <ChevronRight size={14} aria-hidden="true" />
+            </Link>
           </li>;
         })}
       </ul>}
@@ -165,10 +172,15 @@ export function TodayScreen() {
     <section className="recommendation surface" aria-labelledby="next-action-title">
       {task && recommendation ? <>
         <div className="recommendation-content">
-          <div className="recommendation-label">Suggested task</div>
+          <div className="recommendation-meta">
+            <span>Suggested task</span>
+            {suggestedDeadline && <time className={`tag ${suggestedDeadline === "Overdue" ? "tag-danger" : "tag-warning"}`} dateTime={task.deadlineAt}>{suggestedDeadline}</time>}
+          </div>
           <h2 id="next-action-title" ref={taskHeading} tabIndex={-1}>{task.title}</h2>
-          <p>{task.microStep}</p>
-          {task.deadlineAt && <small className="recommendation-deadline">{deadlineLabel(task.deadlineAt, now, timeZone)}</small>}
+          {task.microStep && <div className="recommendation-step">
+            <span>First step</span>
+            <p>{task.microStep}</p>
+          </div>}
         </div>
         <div className="action-row">
           <button className="button today-start" onClick={() => { startFocus(task.id, recommendation.durationMinutes); router.push("/focus"); }}>

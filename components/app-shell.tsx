@@ -49,6 +49,7 @@ export function AppShell({ children }: { children: ReactNode }) {
     && (active !== "today" || !state.preferences.contextPanelOpen);
 
   useEffect(() => {
+    if (pathname === "/focus") return;
     function onShortcut(event: KeyboardEvent) {
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
         event.preventDefault();
@@ -58,7 +59,7 @@ export function AppShell({ children }: { children: ReactNode }) {
     }
     window.addEventListener("keydown", onShortcut);
     return () => window.removeEventListener("keydown", onShortcut);
-  }, []);
+  }, [pathname]);
 
   useEffect(() => {
     if (!utilitiesOpen) return;
@@ -86,6 +87,8 @@ export function AppShell({ children }: { children: ReactNode }) {
     setMobileOpen(false);
     mobileMenuButton.current?.focus();
   }
+
+  if (pathname === "/focus") return children;
 
   return (
     <div className={`app-frame${active === "today" ? " today-frame" : ""}`}>

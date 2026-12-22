@@ -99,8 +99,7 @@ button:disabled { color: var(--disabled); opacity: .65; }
 .insights-reflection { background: var(--warm-soft); }
 .reflection-icon { background: var(--brand-apricot); color: var(--brand-charcoal); }
 
-.focus-screen { background: var(--paper); color: var(--ink); }
-.focus-screen::before { background: radial-gradient(ellipse, var(--accent-soft), transparent 70%); opacity: .65; }
+.focus-screen { background: #000; color: var(--ink); }
 .focus-screen .focus-wordmark, .focus-screen .focus-done, .focus-screen .focus-next button { color: var(--ink); }
 .focus-screen .focus-exit, .focus-screen .focus-toolbar-action { color: var(--slate); }
 .focus-screen .pause-control { background: var(--action); color: var(--on-action); }
@@ -111,7 +110,7 @@ button:disabled { color: var(--disabled); opacity: .65; }
 .focus-screen .focus-adjust { background: var(--surface); color: var(--ink); }
 .focus-screen .focus-adjust button, .focus-screen .focus-adjust input { background: var(--soft); color: var(--ink); }
 .focus-screen .focus-exit:hover, .focus-screen .focus-toolbar-action:hover { color: var(--ink); }
-.focus-screen .focus-next { background: var(--surface); }
+.focus-screen .focus-next { background: #111; }
 .focus-screen .focus-toolbar, .focus-screen .focus-done, .focus-screen .focus-next,
 .focus-screen .focus-adjust, .focus-screen .focus-adjust button, .focus-screen .focus-adjust input,
 .focus-screen .next-radio { border-color: var(--control-border); }
