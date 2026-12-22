@@ -1,8 +1,8 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { ArrowRight, CalendarDays, Check, Clock3, LockKeyhole, LockOpen, RotateCcw, Undo2 } from "lucide-react";
+import { ArrowRight, CalendarDays, Check, Clock3, Pin, RotateCcw, Undo2 } from "lucide-react";
 import { useNextwise } from "@/components/app-provider";
 import { LevelTag } from "@/components/level-tag";
 import { addDaysToDayKey, dayKeyInTimeZone, formatInTimeZone, localDateTimeToInstant } from "@/lib/date-time";
@@ -28,27 +28,34 @@ function blockLabel(block: CalendarBlock) {
 export function TimelineScreen() {
   const { state, hydrated, toggleBlockLock, acceptRevision, undoLatestRevision, setPreferences } = useNextwise();
   const [view, setView] = useState<ViewMode>("day");
-  const [showFixed, setShowFixed] = useState(true);
-  const today = new Date();
+  const [focusOnly, setFocusOnly] = useState(false);
+  const [today, setToday] = useState(() => new Date());
+  useEffect(() => {
+    const interval = window.setInterval(() => setToday(new Date()), 30_000);
+    return () => window.clearInterval(interval);
+  }, []);
   const timeZone = state.preferences.timezone;
   const todayKey = dayKeyInTimeZone(today, timeZone);
   const dayName = formatInTimeZone(today, timeZone, { weekday: "long", month: "long", day: "numeric" });
 
   const blocks = useMemo(() => [...state.blocks]
-    .filter((block) => showFixed || block.kind === "flexible")
-    .sort((a, b) => new Date(a.startAt).getTime() - new Date(b.startAt).getTime()), [state.blocks, showFixed]);
+    .filter((block) => !focusOnly || block.kind === "flexible")
+    .sort((a, b) => new Date(a.startAt).getTime() - new Date(b.startAt).getTime()), [state.blocks, focusOnly]);
   const todayBlocks = blocks.filter((block) => dayKeyInTimeZone(block.startAt, timeZone) === todayKey);
-  const markerIndex = todayBlocks.findIndex((block) => new Date(block.startAt).getTime() > today.getTime());
+  const nextBlock = todayBlocks.find((block) => new Date(block.startAt) > today);
   const focusMinutes = todayBlocks.filter((block) => block.kind === "flexible").reduce((total, block) => total + duration(block), 0);
   const weekDays = Array.from({ length: 7 }, (_, index) => {
     const key = addDaysToDayKey(todayKey, index);
     const date = localDateTimeToInstant(key, "12:00", timeZone);
-    return {
-      date,
-      key,
-      blocks: blocks.filter((block) => dayKeyInTimeZone(block.startAt, timeZone) === key),
-      tasks: state.tasks.filter((task) => task.status !== "completed" && task.deadlineAt && dayKeyInTimeZone(task.deadlineAt, timeZone) === key),
-    };
+    const scheduled = blocks
+      .filter((block) => dayKeyInTimeZone(block.startAt, timeZone) === key)
+      .map((block) => ({ at: block.startAt, block, kind: "block" as const }));
+    const deadlines = state.tasks.flatMap((task) =>
+      task.status !== "completed" && task.deadlineAt && dayKeyInTimeZone(task.deadlineAt, timeZone) === key
+        ? [{ at: task.deadlineAt, task, kind: "deadline" as const }]
+        : []);
+    const entries = [...scheduled, ...deadlines].sort((a, b) => new Date(a.at).getTime() - new Date(b.at).getTime());
+    return { date, key, entries };
   });
   const upcomingDeadlines = state.tasks
     .filter((task) => task.status !== "completed" && task.deadlineAt)
@@ -57,17 +64,17 @@ export function TimelineScreen() {
 
   if (!hydrated) return <div className="loading-line">Loading your timeline…</div>;
 
+  const filterButton = <button type="button" className="button timeline-filter-button" aria-pressed={focusOnly} onClick={() => setFocusOnly((value) => !value)}>
+    {view === "day" ? "Focus only" : "Focus + deadlines"}
+  </button>;
+
   return <div className="timeline-screen">
     <div className="page-heading timeline-heading">
-      <div>
-        <div className="date-line">Your day, with room to adjust</div>
-        <h1>Timeline</h1>
-        <p>Fixed plans stay put. Focus time can move when your day changes.</p>
-      </div>
+      <h1>Timeline</h1>
       <div className="heading-actions">
-        <div className="view-toggle timeline-view-toggle" role="tablist" aria-label="Timeline view">
-          <button type="button" role="tab" aria-selected={view === "day"} className={view === "day" ? "selected" : ""} onClick={() => setView("day")}>Day</button>
-          <button type="button" role="tab" aria-selected={view === "week"} className={view === "week" ? "selected" : ""} onClick={() => setView("week")}>Week</button>
+        <div className="view-toggle timeline-view-toggle" role="group" aria-label="Timeline view">
+          <button type="button" aria-pressed={view === "day"} className={view === "day" ? "selected" : ""} onClick={() => setView("day")}>Day</button>
+          <button type="button" aria-pressed={view === "week"} className={view === "week" ? "selected" : ""} onClick={() => setView("week")}>Week</button>
         </div>
       </div>
     </div>
@@ -88,63 +95,64 @@ export function TimelineScreen() {
       <section className="timeline-day surface" aria-labelledby="timeline-day-title">
         <div className="timeline-day-head">
           <div><span className="eyebrow">Today</span><h2 id="timeline-day-title">{dayName}</h2></div>
-          <button type="button" className="button timeline-filter-button" aria-pressed={showFixed} onClick={() => setShowFixed((value) => !value)}>
-            <CalendarDays size={14} aria-hidden="true" /> Fixed events <span className="timeline-filter-state">{showFixed ? "Shown" : "Hidden"}</span>
-          </button>
+          {filterButton}
         </div>
         <div className="timeline-summary" aria-label="Today's schedule summary">
           <span><b>{todayBlocks.length}</b> {todayBlocks.length === 1 ? "event" : "events"}</span>
           <span><b>{focusMinutes} min</b> planned focus</span>
-          <span><i className="timeline-live-dot" /> Current local time</span>
+          <span className="timeline-local-time">Local time <b>{time(today.toISOString(), timeZone)}</b></span>
         </div>
         <div className="timeline-events">
-          {todayBlocks.length ? <>
-            {todayBlocks.map((block, index) => {
-              const task = state.tasks.find((item) => item.id === block.taskId);
-              return <div className="timeline-event-wrap" key={block.id}>
-                {index === markerIndex && <div className="current-time-marker"><span className="mono">Now · {time(today.toISOString(), timeZone)}</span><i /></div>}
-                <article className={`timeline-event event-${block.kind}`}>
-                  <div className="timeline-time mono"><b>{time(block.startAt, timeZone)}</b><small>{duration(block)} min</small></div>
-                  <div className="timeline-spine" aria-hidden="true"><i /></div>
-                  <div className="timeline-event-card">
-                    <div className="timeline-event-info">
-                      <span className="event-kind">{blockLabel(block)}</span>
-                      <h3>{block.title}</h3>
-                      {task && <>
-                        <div className="timeline-task-meta"><LevelTag level={task.reasoningLevel} />{task.deadlineAt && <span className="tag">Due {formatRelative(task.deadlineAt, today, timeZone)}</span>}</div>
-                        <p>{task.microStep}</p>
-                      </>}
-                    </div>
-                    <div className="timeline-event-actions">
-                      {block.kind === "flexible" && <button type="button" className="icon-button timeline-lock-button" aria-label={block.locked ? `Unlock ${block.title}` : `Lock ${block.title}`} aria-pressed={block.locked} title={block.locked ? "Unlock focus block" : "Lock focus block"} onClick={() => toggleBlockLock(block.id)}>{block.locked ? <LockKeyhole size={15} aria-hidden="true" /> : <LockOpen size={15} aria-hidden="true" />}</button>}
-                      <span className="event-end mono">Ends {time(block.endAt, timeZone)}</span>
-                    </div>
+          {todayBlocks.length ? todayBlocks.map((block) => {
+            const task = state.tasks.find((item) => item.id === block.taskId);
+            const due = task?.deadlineAt ? formatRelative(task.deadlineAt, today, timeZone) : null;
+            const inProgress = new Date(block.startAt) <= today && new Date(block.endAt) > today;
+            const status = inProgress ? "Now" : block.id === nextBlock?.id ? "Up next" : null;
+            return <article key={block.id} className={`timeline-event event-${block.kind}`}>
+              <div className="timeline-time">
+                <time dateTime={block.startAt}>{time(block.startAt, timeZone)}</time>
+                <time dateTime={block.endAt}>{time(block.endAt, timeZone)}</time>
+              </div>
+              <div className="timeline-spine" aria-hidden="true"><i /></div>
+              <div className={`timeline-event-card${status ? " is-highlighted" : ""}`}>
+                <div className="timeline-event-info">
+                  <h3>{block.title}</h3>
+                  <div className="event-kind">
+                    <span>{blockLabel(block)} · {duration(block)} min</span>
+                    {status && <span className="timeline-event-status">{status}</span>}
                   </div>
-                </article>
-              </div>;
-            })}
-            {markerIndex < 0 && <div className="current-time-marker"><span className="mono">Now · {time(today.toISOString(), timeZone)}</span><i /></div>}
-          </> : <div className="timeline-empty">
+                  {task && <>
+                    <div className="timeline-task-meta"><LevelTag level={task.reasoningLevel} />{due && <span className="tag">{due === "overdue" ? "Overdue" : `Due ${due}`}</span>}</div>
+                    <p>{task.microStep}</p>
+                  </>}
+                </div>
+                {block.kind === "flexible" && <button type="button" className="button timeline-lock-button" aria-label={`Pin ${block.title} in place`} aria-pressed={block.locked} onClick={() => toggleBlockLock(block.id)}>
+                  <Pin size={14} aria-hidden="true" /> {block.locked ? "Pinned" : "Pin"}
+                </button>}
+              </div>
+            </article>;
+          }) : <div className="timeline-empty">
             <span className="timeline-empty-icon"><CalendarDays size={18} aria-hidden="true" /></span>
-            <h3>Your day is open</h3>
-            <p>No events are scheduled for today. Add a task and NEXTWISE can make room for it.</p>
-            <Link className="button button-primary" href="/inbox">Add a task <ArrowRight size={14} aria-hidden="true" /></Link>
+            <h3>{focusOnly ? "No focus blocks today" : "Your day is open"}</h3>
+            {focusOnly
+              ? <button type="button" className="button" onClick={() => setFocusOnly(false)}>Show all events</button>
+              : <Link className="button button-primary" href="/inbox">Add a task <ArrowRight size={14} aria-hidden="true" /></Link>}
           </div>}
         </div>
-        <div className="timeline-note"><LockKeyhole size={14} aria-hidden="true" /><span>Fixed commitments and locked focus blocks stay in place when NEXTWISE replans.</span></div>
+        {focusMinutes > 0 && <div className="timeline-note"><Pin size={14} aria-hidden="true" /><span>Pinned blocks stay in place when your plan changes.</span></div>}
       </section>
 
       <aside className="timeline-side" aria-label="Schedule details">
         <section className="surface timeline-side-panel">
-          <div className="timeline-panel-heading"><span className="timeline-panel-icon"><Clock3 size={15} aria-hidden="true" /></span><div><h2>Available focus time</h2><p>How much room do you have for work today?</p></div></div>
+          <div className="timeline-panel-heading"><span className="timeline-panel-icon"><Clock3 size={15} aria-hidden="true" /></span><div><h2>Available focus time</h2><p>{state.preferences.availableMinutes} min available today</p></div></div>
           <div className="timeline-availability" role="group" aria-label="Available focus time">
-            {[15, 30, 60, 120].map((minutes) => <button type="button" key={minutes} aria-pressed={state.preferences.availableMinutes === minutes} className={state.preferences.availableMinutes === minutes ? "selected" : ""} onClick={() => setPreferences({ availableMinutes: minutes })}>{minutes === 120 ? "2h+" : `${minutes}m`}</button>)}
+            {[15, 30, 60, 120].map((minutes) => <button type="button" key={minutes} aria-pressed={state.preferences.availableMinutes === minutes} className={state.preferences.availableMinutes === minutes ? "selected" : ""} onClick={() => setPreferences({ availableMinutes: minutes })}>{minutes >= 60 ? `${minutes / 60} hr` : `${minutes} min`}</button>)}
           </div>
           <Link className="timeline-settings-link" href="/settings">Change availability in settings <ArrowRight size={12} aria-hidden="true" /></Link>
         </section>
 
         <section className="surface timeline-side-panel">
-          <div className="timeline-panel-heading"><span className="timeline-panel-icon timeline-deadline-icon"><CalendarDays size={15} aria-hidden="true" /></span><div><h2>Upcoming deadlines</h2><p>{upcomingDeadlines.length ? "The next tasks on your list" : "You have no upcoming deadlines"}</p></div></div>
+          <div className="timeline-panel-heading"><span className="timeline-panel-icon"><CalendarDays size={15} aria-hidden="true" /></span><div><h2>Deadlines</h2>{!upcomingDeadlines.length && <p>No tasks with due dates</p>}</div></div>
           {upcomingDeadlines.length ? <div className="timeline-deadlines">{upcomingDeadlines.map((task) => <Link className="timeline-deadline" href="/inbox" key={task.id}>
             <span className="timeline-deadline-copy"><b>{task.title}</b><small>{task.remainingMinutes} min remaining</small></span><span className="tag">{formatRelative(task.deadlineAt!, today, timeZone)}</span>
           </Link>)}</div> : <Link className="timeline-settings-link" href="/inbox">Review your tasks <ArrowRight size={12} aria-hidden="true" /></Link>}
@@ -157,20 +165,22 @@ export function TimelineScreen() {
       </aside>
     </div> : <section className="week-agenda surface" aria-labelledby="week-agenda-title">
       <div className="week-agenda-head">
-        <div><span className="eyebrow">Next seven days</span><h2 id="week-agenda-title">Deadlines and commitments</h2></div>
-        <p>See your schedule and due dates at a glance.</p>
+        <h2 id="week-agenda-title">Next seven days</h2>
+        {filterButton}
       </div>
       <div className="week-days">
-        {weekDays.map(({ date, key, tasks, blocks: dayBlocks }, index) => <section className={`week-day ${index === 0 ? "is-today" : ""}`} key={key} aria-label={formatInTimeZone(date, timeZone, { weekday: "long", month: "long", day: "numeric" })}>
-          <header><span>{formatInTimeZone(date, timeZone, { weekday: "short" })}</span><b>{Number(key.slice(-2))}</b>{index === 0 && <small>Today</small>}</header>
+        {weekDays.map(({ date, key, entries }, index) => <section className={`week-day ${index === 0 ? "is-today" : ""}`} key={key} aria-label={formatInTimeZone(date, timeZone, { weekday: "long", month: "long", day: "numeric" })}>
+          <header><b>{formatInTimeZone(date, timeZone, { weekday: "short" })}</b><time dateTime={key}>{formatInTimeZone(date, timeZone, { month: "short", day: "numeric" })}</time>{index === 0 && <small>Today</small>}</header>
           <div className="week-day-events">
-            {dayBlocks.map((block) => <div className={`week-event ${block.kind === "flexible" ? "task" : block.kind}`} key={block.id}>
-              <span>{time(block.startAt, timeZone)} <i aria-hidden="true">·</i> {duration(block)} min{block.locked ? " · Locked" : ""}</span><b>{block.title}</b>
-            </div>)}
-            {tasks.map((task) => <Link className="week-event deadline" href="/inbox" key={task.id}>
-              <span>Due {time(task.deadlineAt!, timeZone)}</span><b>{task.title}</b><LevelTag level={task.reasoningLevel} />
+            {entries.map((entry) => entry.kind === "block" ? <div className={`week-event ${entry.block.kind}`} key={`block-${entry.block.id}`}>
+              <time dateTime={entry.at}>{time(entry.at, timeZone)}</time>
+              <b>{entry.block.title}</b>
+              <span>{blockLabel(entry.block)}{entry.block.kind === "flexible" && entry.block.locked ? " · Pinned" : ""}</span>
+            </div> : <Link className="week-event deadline" href="/inbox" key={`due-${entry.task.id}`}>
+              <time dateTime={entry.at}>Due {time(entry.at, timeZone)}</time>
+              <b>{entry.task.title}</b>
             </Link>)}
-            {!tasks.length && !dayBlocks.length && <span className="week-empty">Nothing planned</span>}
+            {!entries.length && <span className="week-empty">{focusOnly ? "No focus or deadlines" : "Nothing planned"}</span>}
           </div>
         </section>)}
       </div>
