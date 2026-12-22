@@ -5,8 +5,9 @@ import { SignOutButton } from "@/components/auth/sign-out-button";
 import { BrandSymbol } from "@/components/brand-symbol";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
-import { Bell, CalendarDays, ChartNoAxesColumnIncreasing, CheckSquare2, ChevronDown, CircleHelp, Command, Focus, Inbox, LayoutDashboard, ListTodo, Menu, PanelLeftClose, PanelLeftOpen, Search, Settings, UserRound, X } from "lucide-react";
+import { Bell, CalendarDays, ChartNoAxesColumnIncreasing, CheckSquare2, CircleHelp, Command, Focus, Inbox, LayoutDashboard, ListTodo, Menu, Search, Settings, UserRound, X } from "lucide-react";
 import { useNextwise } from "@/components/app-provider";
+import { describeScheduleChanges } from "@/lib/today";
 import type { ViewKey } from "@/types/nextwise";
 
 const items: { label: string; href: string; key: ViewKey; icon: typeof LayoutDashboard }[] = [
@@ -18,7 +19,7 @@ const items: { label: string; href: string; key: ViewKey; icon: typeof LayoutDas
   { label: "Insights", href: "/insights", key: "insights", icon: ChartNoAxesColumnIncreasing },
   { label: "Settings", href: "/settings", key: "settings", icon: Settings },
 ];
-const mobileItems = items.filter((item) => ["today", "inbox", "timeline", "review"].includes(item.key));
+const mobileItems = new Set<ViewKey>(["today", "inbox", "timeline", "review"]);
 
 function Brand() {
   return <Link href="/today" className="brand" aria-label="nextwise home"><BrandSymbol /><span>nextwise</span></Link>;
@@ -29,15 +30,21 @@ export function AppShell({ children }: { children: ReactNode }) {
   const router = useRouter();
   const { state, resetDemo, storageWarning } = useNextwise();
   const [query, setQuery] = useState("");
-  const [profileOpen, setProfileOpen] = useState(false);
-  const [noticeOpen, setNoticeOpen] = useState(false);
+  const [utilitiesOpen, setUtilitiesOpen] = useState(false);
   const [dismissedRevisionId, setDismissedRevisionId] = useState<string | undefined>();
   const [mobileOpen, setMobileOpen] = useState(false);
-  const [sidebarOpen, setSidebarOpen] = useState(true);
+  const utilitiesRef = useRef<HTMLDivElement>(null);
+  const utilitiesButton = useRef<HTMLButtonElement>(null);
+  const mobileMenuButton = useRef<HTMLButtonElement>(null);
+  const mobileCloseButton = useRef<HTMLButtonElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);
   const active = items.find((item) => item.href === pathname)?.key ?? "today";
   const revision = state.revisions[0];
-  const showPlanBanner = revision && !revision.accepted && !revision.undoneAt
+  const planText = revision && !revision.undoneAt
+    ? active === "today" ? describeScheduleChanges(revision) : revision.explanation
+    : "";
+  const hasPendingUpdate = revision && !revision.accepted && Boolean(planText);
+  const showPlanBanner = hasPendingUpdate
     && revision.id !== dismissedRevisionId
     && (active !== "today" || !state.preferences.contextPanelOpen);
 
@@ -45,6 +52,7 @@ export function AppShell({ children }: { children: ReactNode }) {
     function onShortcut(event: KeyboardEvent) {
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
         event.preventDefault();
+        setUtilitiesOpen(true);
         searchRef.current?.focus();
       }
     }
@@ -52,47 +60,88 @@ export function AppShell({ children }: { children: ReactNode }) {
     return () => window.removeEventListener("keydown", onShortcut);
   }, []);
 
+  useEffect(() => {
+    if (!utilitiesOpen) return;
+    searchRef.current?.focus();
+
+    function onOutsidePointer(event: globalThis.PointerEvent) {
+      if (event.target instanceof Node && !utilitiesRef.current?.contains(event.target)) setUtilitiesOpen(false);
+    }
+
+    document.addEventListener("pointerdown", onOutsidePointer);
+    return () => document.removeEventListener("pointerdown", onOutsidePointer);
+  }, [utilitiesOpen]);
+
+  useEffect(() => {
+    if (mobileOpen) mobileCloseButton.current?.focus({ preventScroll: true });
+  }, [mobileOpen]);
+
   function search(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    setUtilitiesOpen(false);
     router.push(`/inbox${query.trim() ? `?q=${encodeURIComponent(query.trim())}` : ""}`);
   }
 
-  return (
-    <div className={`app-frame${active === "today" ? " today-frame" : ""}${sidebarOpen ? "" : " sidebar-hidden"}`}>
-      <aside className="sidebar" id="workspace-sidebar" hidden={!sidebarOpen}>
-        <Brand />
-        <nav className="side-nav" aria-label="Primary navigation">
-          <span className="nav-caption">Workspace</span>
-          {items.map(({ label, href, key, icon: Icon }) => <Link key={key} href={href} className={`nav-link ${active === key ? "active" : ""}`} aria-current={active === key ? "page" : undefined}><Icon size={17} strokeWidth={1.8} /><span>{label}</span>{key === "inbox" && <small>{state.tasks.filter((task) => task.status === "todo").length}</small>}</Link>)}
-        </nav>
-        <div className="sidebar-foot">
-          <button className="profile-row" onClick={() => setProfileOpen((value) => !value)} aria-expanded={profileOpen}><span className="avatar">{state.preferences.name.split(" ").map((part) => part[0]).slice(0, 2).join("")}</span><span className="profile-name"><b>{state.preferences.name}</b><small>Personal workspace</small></span><ChevronDown size={15} /></button>
-          {profileOpen && <div className="profile-menu"><Link href="/settings" onClick={() => setProfileOpen(false)}><UserRound size={15} /> Profile & preferences</Link><button onClick={() => { resetDemo(); setProfileOpen(false); }}><ListTodo size={15} /> Reset demo data</button><SignOutButton /></div>}
-        </div>
-      </aside>
+  function closeMobileNavigation() {
+    setMobileOpen(false);
+    mobileMenuButton.current?.focus();
+  }
 
+  return (
+    <div className={`app-frame${active === "today" ? " today-frame" : ""}`}>
       <div className="app-main">
-        <header className="topbar">
-          <button className="mobile-menu icon-button" aria-label="Open navigation" onClick={() => setMobileOpen(true)}><Menu size={19} /></button>
-          <button type="button" className="sidebar-toggle icon-button" aria-label={sidebarOpen ? "Hide sidebar" : "Show sidebar"} title={sidebarOpen ? "Hide sidebar" : "Show sidebar"} aria-expanded={sidebarOpen} aria-controls="workspace-sidebar" onClick={() => setSidebarOpen((open) => !open)}>
-            {sidebarOpen ? <PanelLeftClose size={19} aria-hidden="true" /> : <PanelLeftOpen size={19} aria-hidden="true" />}
-          </button>
-          <form className="global-search" onSubmit={search} role="search"><Search size={16} /><input ref={searchRef} value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search tasks or projects…" aria-label="Search tasks or projects" /><span className="search-shortcut"><Command size={12} /> K</span></form>
-          <div className="topbar-actions">
-            <div className="notice-wrap"><button className="icon-button" aria-label="Notifications" aria-expanded={noticeOpen} onClick={() => setNoticeOpen((value) => !value)}><Bell size={17} />{state.revisions.some((revision) => !revision.accepted) && <i className="notification-dot" />}</button>{noticeOpen && <div className="notice-popover"><b>Today at a glance</b><p>{state.tasks.filter((task) => task.status === "todo").length} tasks ready to work on</p>{state.revisions[0] && <p className="notice-update">{state.revisions[0].explanation}</p>}<Link href="/timeline" onClick={() => setNoticeOpen(false)}>View timeline</Link></div>}</div>
-            <button className="top-profile" onClick={() => router.push("/settings")} aria-label="Open profile and settings"><span className="avatar">{state.preferences.name.split(" ").map((part) => part[0]).slice(0, 2).join("")}</span><span>{state.preferences.name}</span><ChevronDown size={14} /></button>
+        <header className="navigation-dock">
+          <button ref={mobileMenuButton} className="mobile-menu icon-button" type="button" aria-label="Open navigation" aria-controls="mobile-navigation" aria-expanded={mobileOpen} onClick={() => setMobileOpen(true)}><Menu size={19} aria-hidden="true" /></button>
+          <Brand />
+          <nav className="dock-links" id="workspace-navigation" aria-label="Primary navigation">
+            {items.map(({ label, href, key, icon: Icon }) => <Link key={key} href={href} className={`nav-link ${active === key ? "active" : ""}`} aria-label={label} data-mobile={mobileItems.has(key) || undefined} aria-current={active === key ? "page" : undefined}><Icon size={18} strokeWidth={1.8} aria-hidden="true" /><span>{label}</span></Link>)}
+          </nav>
+          <div className="profile-trigger" ref={utilitiesRef} onBlur={(event) => {
+            if (!event.currentTarget.contains(event.relatedTarget)) setUtilitiesOpen(false);
+          }} onKeyDown={(event) => {
+            if (event.key !== "Escape" || !utilitiesOpen) return;
+            setUtilitiesOpen(false);
+            utilitiesButton.current?.focus();
+          }}>
+            <button className="top-profile" ref={utilitiesButton} type="button" onClick={() => setUtilitiesOpen((open) => !open)} aria-expanded={utilitiesOpen} aria-controls="workspace-utilities" aria-label="Search, notifications, and profile">
+              <span className="avatar" aria-hidden="true">{state.preferences.name.split(" ").map((part) => part[0]).slice(0, 2).join("")}</span>
+              {hasPendingUpdate && <span className="notification-dot" />}
+            </button>
+            <div className="profile-menu" id="workspace-utilities" inert={!utilitiesOpen}>
+              <form className="global-search" onSubmit={search} role="search">
+                <Search size={16} aria-hidden="true" />
+                <input ref={searchRef} value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search tasks or projects…" aria-label="Search tasks or projects" />
+                <span className="search-shortcut" aria-hidden="true"><Command size={12} /> K</span>
+              </form>
+              <section className="utility-notifications" aria-labelledby="utility-notifications-title">
+                <h2 id="utility-notifications-title"><Bell size={15} aria-hidden="true" /> Notifications</h2>
+                <p>{state.tasks.filter((task) => task.status === "todo").length} tasks ready to work on</p>
+                {planText && <p className="notice-update">{planText}</p>}
+                <Link href="/timeline" onClick={() => setUtilitiesOpen(false)}>View timeline</Link>
+              </section>
+              <Link href="/settings" onClick={() => setUtilitiesOpen(false)}><UserRound size={15} /> Profile & preferences</Link>
+              <button type="button" onClick={() => { resetDemo(); setUtilitiesOpen(false); }}><ListTodo size={15} /> Reset demo data</button>
+              <SignOutButton />
+            </div>
           </div>
         </header>
-        {showPlanBanner && <div className="plan-banner"><span className="banner-marker" /><span>{revision.explanation}</span><Link href="/timeline">Review plan</Link><button className="icon-button" aria-label="Dismiss plan update" onClick={() => setDismissedRevisionId(revision.id)}><X size={14} /></button></div>}
+        {showPlanBanner && <div className="plan-banner"><span className="banner-marker" /><span>{planText}</span><Link href="/timeline">Review plan</Link><button className="icon-button" aria-label="Dismiss plan update" onClick={() => setDismissedRevisionId(revision.id)}><X size={14} /></button></div>}
         <main id="main-content" className="main-content">
           {storageWarning && <div className="storage-warning" role="status">Browser storage could not be read or saved. Changes are available for this session only.</div>}
           {children}
         </main>
         {active !== "today" && active !== "focus" && <Link className="mobile-focus-shortcut" href="/focus"><Focus size={16} /><span>Focus</span></Link>}
-        <nav className="mobile-nav" aria-label="Mobile navigation">{mobileItems.map(({ label, href, key, icon: Icon }) => <Link key={key} href={href} className={active === key ? "active" : ""} aria-current={active === key ? "page" : undefined}><Icon size={19} strokeWidth={1.9} /><span>{label}</span></Link>)}</nav>
       </div>
 
-      {mobileOpen && <div className="mobile-drawer-backdrop" onClick={() => setMobileOpen(false)}><div className="mobile-drawer" onClick={(event) => event.stopPropagation()}><div className="mobile-drawer-head"><Brand /><button className="icon-button" aria-label="Close navigation" onClick={() => setMobileOpen(false)}><X size={18} /></button></div>{items.map(({ label, href, key, icon: Icon }) => <Link key={key} href={href} className={`nav-link ${active === key ? "active" : ""}`} onClick={() => setMobileOpen(false)}><Icon size={18} />{label}</Link>)}<button className="button button-primary drawer-focus" onClick={() => { router.push("/focus"); setMobileOpen(false); }}><Focus size={16} />Start focus</button></div></div>}
+      <div className="mobile-drawer-backdrop" inert={!mobileOpen} onClick={closeMobileNavigation} onKeyDown={(event) => {
+        if (event.key === "Escape") closeMobileNavigation();
+      }}>
+        <nav className="mobile-drawer" id="mobile-navigation" aria-label="Mobile navigation" onClick={(event) => event.stopPropagation()}>
+          <div className="mobile-drawer-head"><Brand /><button ref={mobileCloseButton} className="icon-button" type="button" aria-label="Close navigation" onClick={closeMobileNavigation}><X size={18} /></button></div>
+          {items.map(({ label, href, key, icon: Icon }) => <Link key={key} href={href} className={`nav-link ${active === key ? "active" : ""}`} aria-current={active === key ? "page" : undefined} onClick={() => setMobileOpen(false)}><Icon size={18} />{label}</Link>)}
+          <button className="button button-primary drawer-focus" type="button" onClick={() => { router.push("/focus"); setMobileOpen(false); }}><Focus size={16} />Start focus</button>
+        </nav>
+      </div>
       <a className="help-link" href="mailto:hello@nextwise.app" aria-label="Contact support"><CircleHelp size={16} /></a>
     </div>
   );

@@ -31,7 +31,7 @@
   .settings-nav a { min-height: 42px; flex: 0 0 auto; padding: 0 12px; white-space: nowrap; }
   .settings-content { gap: 10px; }
   .settings-section { padding: 16px; scroll-margin-top: 122px; }
-  .settings-save-row { bottom: calc(64px + env(safe-area-inset-bottom) + 8px); z-index: 35; min-height: 58px; padding: 8px 10px; }
+  .settings-save-row { bottom: calc(env(safe-area-inset-bottom) + 12px); z-index: 35; min-height: 58px; padding: 8px 10px; }
   .settings-save-row > span { font-size: 11px; }
 }
 @media (max-width: 390px) {
@@ -57,15 +57,11 @@ html[data-theme="dark"] {
 html[data-theme="dark"], html[data-theme="dark"] body { background: var(--paper); color: var(--ink); }
 html[data-theme="dark"] .app-frame,
 html[data-theme="dark"] .app-main,
-html[data-theme="dark"] .sidebar,
 html[data-theme="dark"] .mobile-drawer { background: var(--paper); }
-html[data-theme="dark"] .sidebar { border-color: var(--border); }
-html[data-theme="dark"] .topbar { background: #11151aeb; border-color: var(--border); }
 html[data-theme="dark"] .global-search,
 html[data-theme="dark"] .field,
 html[data-theme="dark"] .button,
 html[data-theme="dark"] .profile-menu,
-html[data-theme="dark"] .notice-popover,
 html[data-theme="dark"] .settings-nav,
 html[data-theme="dark"] .settings-save-row,
 html[data-theme="dark"] .surface { background-color: var(--surface); color: var(--ink); border-color: var(--border); }

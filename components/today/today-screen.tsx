@@ -2,11 +2,11 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useRef, type KeyboardEvent } from "react";
-import { ArrowRight, Check, ChevronDown, ChevronRight, Ellipsis, Moon, Play, RefreshCw, SlidersHorizontal, Sun, TriangleAlert, Undo2 } from "lucide-react";
+import { useEffect, useRef, useState, type KeyboardEvent } from "react";
+import { ArrowRight, Check, ChevronDown, ChevronRight, Ellipsis, Moon, Play, SlidersHorizontal, Sun, TriangleAlert, Undo2, X } from "lucide-react";
 import { useNextwise } from "@/components/app-provider";
 import { FocusCalendar } from "@/components/insights/focus-calendar";
-import { deriveTodayActivity } from "@/lib/today";
+import { deriveTodayActivity, describeScheduleChanges, describeTodayDeadlines } from "@/lib/today";
 import { formatInTimeZone } from "@/lib/date-time";
 import { deriveFocusYear } from "@/lib/insights";
 import { formatRelative, recommendNext } from "@/lib/scheduler";
@@ -18,11 +18,7 @@ const TIME_WINDOWS = [
   { label: "2 hr+", value: 120 },
 ];
 
-function greeting(hour: number) {
-  if (hour < 12) return "Good morning";
-  if (hour < 18) return "Good afternoon";
-  return "Good evening";
-}
+const ENERGY_LEVELS = ["low", "medium", "high"] as const;
 
 function shortTime(value: string, timeZone: string) {
   return formatInTimeZone(value, timeZone, { hour: "numeric", minute: "2-digit" });
@@ -43,22 +39,52 @@ export function TodayScreen() {
   const router = useRouter();
   const { state, hydrated, setPreferences, setRecommendationOverride, startFocus, snoozeTask, blockTask, completeTask, acceptRevision, undoLatestRevision } = useNextwise();
   const taskHeading = useRef<HTMLHeadingElement>(null);
+  const focusSuggestedTask = useRef(false);
+  const scheduleHeading = useRef<HTMLHeadingElement>(null);
+  const energySlider = useRef<HTMLInputElement>(null);
+  const [energyPreview, setEnergyPreview] = useState<number | null>(null);
+
+  useEffect(() => {
+    const slider = energySlider.current;
+    if (!hydrated || !slider) return;
+
+    const commitEnergy = () => {
+      const energy = ENERGY_LEVELS[slider.valueAsNumber];
+      if (energy) setPreferences({ energy });
+      setEnergyPreview(null);
+    };
+
+    // The native change event commits the selection after a drag.
+    slider.addEventListener("change", commitEnergy);
+    return () => slider.removeEventListener("change", commitEnergy);
+  }, [hydrated, setPreferences]);
+
+  useEffect(() => {
+    if (!focusSuggestedTask.current) return;
+    focusSuggestedTask.current = false;
+    taskHeading.current?.focus();
+  }, [state.recommendationOverrideId]);
 
   if (!hydrated) return <div className="loading-line" role="status">Loading your plan…</div>;
 
   const now = new Date();
   const timeZone = state.preferences.timezone;
-  const { blocks } = deriveTodayActivity(state, now);
-  const localHour = Number(formatInTimeZone(now, timeZone, { hour: "2-digit", hourCycle: "h23" }));
+  const { blocks, dayKey } = deriveTodayActivity(state, now);
   const dateText = formatInTimeZone(now, timeZone, { weekday: "long", month: "short", day: "numeric" });
-  const name = state.preferences.name.split(" ")[0] || "there";
   const timeWindow = TIME_WINDOWS.find((window) => window.value === state.preferences.availableMinutes)?.label ?? `${state.preferences.availableMinutes} min`;
+  const energyStep = energyPreview ?? Math.max(0, ENERGY_LEVELS.indexOf(state.preferences.energy));
+  const energy = ENERGY_LEVELS[energyStep];
+  const deadlineSummary = describeTodayDeadlines(state.tasks, dayKey, timeZone);
   const { ranked, risks, unavailable } = recommendNext(state, now);
+  const urgentTasks = risks.sort((a, b) => Date.parse(a.deadlineAt!) - Date.parse(b.deadlineAt!)).slice(0, 3);
   const recommendation = ranked.find((item) => item.taskId === state.recommendationOverrideId) ?? ranked[0];
   const task = state.tasks.find((item) => item.id === recommendation?.taskId);
   const alternatives = ranked.filter((item) => item.taskId !== recommendation?.taskId).slice(0, 3);
   const completed = state.tasks.filter((item) => item.status === "completed").length;
   const revision = state.revisions[0];
+  const scheduleUpdate = revision && !revision.accepted && !revision.undoneAt
+    ? describeScheduleChanges(revision)
+    : "";
   const sortedBlocks = [...blocks].sort((a, b) => Date.parse(a.startAt) - Date.parse(b.startAt));
   const remainingBlocks = sortedBlocks.filter((block) => Date.parse(block.endAt) > now.getTime());
   const schedule = remainingBlocks.length ? remainingBlocks.slice(0, 3) : sortedBlocks.slice(-3);
@@ -67,13 +93,14 @@ export function TodayScreen() {
     <header className="today-heading">
       <div>
         <div className="date-line">{dateText}</div>
-        <h1>{greeting(localHour)}, {name}.</h1>
+        <h1>Today</h1>
+        <p className="today-brief">{timeWindow} available. {deadlineSummary}</p>
       </div>
       <div className="today-controls">
         <details className="today-focus-settings" onKeyDown={closeOnEscape}>
           <summary aria-label={`Focus settings, ${timeWindow} available, ${state.preferences.energy} energy`}>
             <span className="focus-settings-icon"><SlidersHorizontal size={17} aria-hidden="true" /></span>
-            <span><b>{timeWindow}</b><small>{state.preferences.energy} energy</small></span>
+            <span><b>Focus settings</b><small>{state.preferences.energy} energy</small></span>
             <ChevronDown size={15} aria-hidden="true" />
           </summary>
           <div className="today-control-panel surface">
@@ -82,9 +109,25 @@ export function TodayScreen() {
             <div className="segmented-control" role="group" aria-labelledby="time-window-label">
               {TIME_WINDOWS.map(({ label, value }) => <button type="button" key={value} aria-pressed={state.preferences.availableMinutes === value} onClick={() => setPreferences({ availableMinutes: value })}>{label}</button>)}
             </div>
-            <div className="control-label energy-label" id="energy-label">Energy</div>
-            <div className="energy-control" role="group" aria-labelledby="energy-label">
-              {(["low", "medium", "high"] as const).map((energy) => <button type="button" key={energy} aria-pressed={state.preferences.energy === energy} onClick={() => setPreferences({ energy })}>{energy}</button>)}
+            <div className="control-label energy-label">
+              <label htmlFor="focus-energy">Energy</label>
+              <span>{energy}</span>
+            </div>
+            <div className="energy-slider" data-energy={energy}>
+              <div className="energy-stops" aria-hidden="true">
+                {ENERGY_LEVELS.map((level, index) => <span key={level} data-filled={index <= energyStep} />)}
+              </div>
+              <input
+                ref={energySlider}
+                id="focus-energy"
+                type="range"
+                min={0}
+                max={ENERGY_LEVELS.length - 1}
+                step={1}
+                value={energyStep}
+                aria-valuetext={energy}
+                onInput={(event) => setEnergyPreview(event.currentTarget.valueAsNumber)}
+              />
             </div>
           </div>
         </details>
@@ -98,6 +141,26 @@ export function TodayScreen() {
     </header>
 
     <FocusCalendar days={deriveFocusYear(state, now)} yearly />
+
+    {state.preferences.contextPanelOpen && (risks.length > 0 || unavailable.length > 0) && <section className="today-attention" aria-labelledby="attention-title">
+      <div className="today-section-head">
+        <h2 id="attention-title"><TriangleAlert size={18} aria-hidden="true" /> Needs attention</h2>
+        <Link href="/inbox">View inbox <ArrowRight size={14} aria-hidden="true" /></Link>
+      </div>
+      {urgentTasks.length > 0 && <ul className="risk-list">
+        {urgentTasks.map((risk) => {
+          const deadline = deadlineLabel(risk.deadlineAt!, now, timeZone);
+          return <li key={risk.id}>
+            <div className="today-row-detail">
+              <b>{risk.title}</b>
+              <span>{risk.remainingMinutes} min remaining</span>
+            </div>
+            <time className={`tag ${deadline === "Overdue" ? "tag-danger" : "tag-warning"}`} dateTime={risk.deadlineAt}>{deadline}</time>
+          </li>;
+        })}
+      </ul>}
+      {unavailable.length > 0 && <p className="dependency-note">{unavailable.length} {unavailable.length === 1 ? "task is" : "tasks are"} waiting on dependencies.</p>}
+    </section>}
 
     <section className="recommendation surface" aria-labelledby="next-action-title">
       {task && recommendation ? <>
@@ -146,13 +209,16 @@ export function TodayScreen() {
       {alternatives.length > 0 && <section className="today-alternatives" aria-labelledby="alternative-tasks-title">
         <div className="today-section-head">
           <h2 id="alternative-tasks-title">Other tasks</h2>
-          <Link href="/inbox">View inbox <ArrowRight size={14} aria-hidden="true" /></Link>
+          <Link href="/inbox">All tasks <ArrowRight size={14} aria-hidden="true" /></Link>
         </div>
         <ul className="alternative-list">
           {alternatives.map((item) => {
             const alternative = state.tasks.find((candidate) => candidate.id === item.taskId)!;
             return <li key={item.taskId}>
-              <button type="button" onClick={() => { setRecommendationOverride(item.taskId); taskHeading.current?.focus(); }}>
+              <button type="button" aria-label={`Suggest ${alternative.title}, ${item.durationMinutes} minutes`} onClick={() => {
+                focusSuggestedTask.current = true;
+                setRecommendationOverride(item.taskId);
+              }}>
                 <span className="task-color" data-level={alternative.reasoningLevel} aria-hidden="true" />
                 <span className="alternative-name">{alternative.title}</span>
                 <span className="duration">{item.durationMinutes} min</span>
@@ -166,32 +232,42 @@ export function TodayScreen() {
       {state.preferences.contextPanelOpen && <aside className="today-context" aria-label="Today’s context">
         <section className="context-section" aria-labelledby="today-schedule-title">
           <div className="today-section-head">
-            <h2 id="today-schedule-title">Today’s schedule</h2>
+            <h2 id="today-schedule-title" ref={scheduleHeading} tabIndex={-1}>Today’s schedule</h2>
             <Link href="/timeline">View timeline <ArrowRight size={14} aria-hidden="true" /></Link>
           </div>
           {schedule.length ? <ul className="day-schedule">
-            {schedule.map((block) => <li key={block.id} data-kind={block.kind}>
-              <span className="schedule-dot" aria-hidden="true" />
-              <time dateTime={block.startAt}>{shortTime(block.startAt, timeZone)}</time>
-              <div><b>{block.title}</b><span>{block.kind === "break" ? "Break" : block.locked || block.kind === "fixed" ? "Fixed" : "Flexible"} · ends {shortTime(block.endAt, timeZone)}</span></div>
-            </li>)}
+            {schedule.map((block) => {
+              const kind = block.kind === "break" ? "break" : block.locked ? "fixed" : block.kind;
+              return <li key={block.id} data-kind={kind}>
+                <div className="schedule-times">
+                  <time dateTime={block.startAt}>{shortTime(block.startAt, timeZone)}</time>
+                  <span>to <time dateTime={block.endAt}>{shortTime(block.endAt, timeZone)}</time></span>
+                </div>
+                <div className="today-row-detail">
+                  <b>{block.title}</b>
+                  <span className="schedule-kind"><i aria-hidden="true" />{kind}</span>
+                </div>
+              </li>;
+            })}
           </ul> : <p className="schedule-empty">No blocks scheduled today.</p>}
+
+          {revision && scheduleUpdate && <div className="schedule-update">
+            <div role="status">
+              <h3>Schedule updated</h3>
+              <p>{scheduleUpdate}</p>
+            </div>
+            <div className="schedule-update-actions">
+              <button type="button" className="schedule-undo" aria-label="Undo schedule update" onClick={() => {
+                undoLatestRevision();
+                scheduleHeading.current?.focus();
+              }}><Undo2 size={15} aria-hidden="true" /> Undo</button>
+              <button type="button" className="icon-button" aria-label="Dismiss schedule update" onClick={() => {
+                acceptRevision(revision.id);
+                scheduleHeading.current?.focus();
+              }}><X size={16} aria-hidden="true" /></button>
+            </div>
+          </div>}
         </section>
-
-        {(risks.length > 0 || unavailable.length > 0) && <section className="context-section" aria-labelledby="attention-title">
-          <div className="today-section-head"><h2 id="attention-title"><TriangleAlert size={16} aria-hidden="true" /> Needs attention</h2><Link href="/inbox">View inbox <ArrowRight size={14} aria-hidden="true" /></Link></div>
-          {risks.length > 0 && <ul className="risk-list">
-            {risks.slice(0, 3).map((risk) => <li key={risk.id}><b>{risk.title}</b><span>{deadlineLabel(risk.deadlineAt!, now, timeZone)} · {risk.remainingMinutes} min remaining</span></li>)}
-          </ul>}
-          {unavailable.length > 0 && <p className="dependency-note">{unavailable.length} {unavailable.length === 1 ? "task is" : "tasks are"} waiting on dependencies.</p>}
-        </section>}
-
-        {revision && !revision.accepted && !revision.undoneAt && <section className="revision-card surface">
-          <RefreshCw size={16} aria-hidden="true" />
-          <div><h2>Plan updated</h2><p>{revision.explanation}</p></div>
-          <button className="icon-button" aria-label="Undo latest schedule revision" onClick={undoLatestRevision}><Undo2 size={16} aria-hidden="true" /></button>
-          <button className="revision-accept" onClick={() => acceptRevision(revision.id)}>Accept</button>
-        </section>}
       </aside>}
     </div>}
   </div>;

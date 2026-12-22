@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { TouchFeedback } from "@/components/touch-feedback";
 import "./globals.css";
 import "./settings-theme.css";
 import "./insights-theme.css";
@@ -13,6 +14,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
   return (
     <html lang="en">
       <body>
+        <TouchFeedback />
         {children}
       </body>
     </html>
