@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { consumeRateLimit } from '@/lib/auth/rate-limit';
+import { consumeRateLimit, RateLimitUnavailable } from '@/lib/auth/rate-limit';
 import { serverAuth, authConfigured } from '@/lib/auth/server';
 import { checkAuthLimit, siteOrigin } from '@/lib/auth/request-security';
 import { validateAuthInput, safeNext, isSameOrigin, type AuthAction } from '@/lib/auth/validation';
@@ -58,5 +58,8 @@ export async function POST(request: Request, { params }: { params: Promise<{ act
   if(error)return json({message:'Could not update your password. Choose a different passphrase or request a new reset link.'},400);
   await client.auth.signOut({scope:'global'});
   return json({redirect:'/settings?account=login'});
- } catch {return json({message:'Account access is temporarily unavailable. Please try again shortly.'},503);}
+ } catch (error) {
+  console.error('Account service unavailable', error instanceof RateLimitUnavailable ? 'rate-limit:' + error.reason : 'auth');
+  return json({message:'Account access is temporarily unavailable. Please try again shortly.'},503);
+ }
 }

@@ -1,6 +1,6 @@
 import { createHash, createHmac } from 'node:crypto';
 import { isIP } from 'node:net';
-import { consumeRateLimit } from './rate-limit';
+import { consumeRateLimit, RateLimitUnavailable } from './rate-limit';
 export function siteOrigin(requestUrl: string) {
   if (process.env.VERCEL_ENV === 'preview' && process.env.VERCEL_URL) {
     return new URL(`https://${process.env.VERCEL_URL}`).origin;
@@ -18,7 +18,7 @@ export async function checkAuthLimit(headers: Headers, action: string, email?: s
   if (!network.allowed) return network;
   if (!email) return network;
   const secret = process.env.AUTH_RATE_LIMIT_SECRET;
-  if (process.env.NODE_ENV === 'production' && (!secret || secret.length < 32)) throw new Error('Rate limiting unavailable');
+  if (process.env.NODE_ENV === 'production' && (!secret || secret.length < 32)) throw new RateLimitUnavailable('missing-secret');
   const hash = createHmac('sha256', secret || 'local-development-only').update(email).digest('hex');
   const emailAction = action === 'signup' || action === 'resend' ? 'signup' : action;
   const count = emailAction === 'forgot' ? 3 : emailAction === 'signup' ? 5 : 10;
