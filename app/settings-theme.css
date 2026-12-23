@@ -120,3 +120,10 @@ html[data-theme="dark"] .capture-submit:hover { background: #fff; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
 }
+
+.guest-note { display: block; margin-top: 6px; font-size: 13px; color: var(--slate); }
+.guest-note a { color: var(--accent); text-decoration: underline; text-underline-offset: 3px; }
+.settings-account { margin-bottom: 16px; padding: 16px 20px; border-radius: 16px; background: var(--surface); border: 1px solid var(--border); }
+.account-row { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; font-size: 15px; }
+.account-row p { margin: 4px 0 0; color: var(--slate); font-size: 13px; line-height: 1.5; }
+.settings-account .auth-form-panel { min-height: auto; padding: 0; }

@@ -12,5 +12,5 @@ export async function GET(request:Request){
    if(!error)return NextResponse.redirect(new URL(type==='recovery'?'/reset-password':'/today',siteOrigin(request.url)),{headers:{'Cache-Control':'no-store'}});
   }
  }catch{/* Invalid links and unavailable auth have the same public result. */}
- return NextResponse.redirect(new URL('/login?error=link',url.origin),{headers:{'Cache-Control':'no-store'}});
+ return NextResponse.redirect(new URL('/settings?account=login&error=link',url.origin),{headers:{'Cache-Control':'no-store'}});
 }

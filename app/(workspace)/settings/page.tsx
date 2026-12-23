@@ -1,5 +1,10 @@
 "use client";
 
+import Link from "next/link";
+import { useSearchParams } from "next/navigation";
+import { AuthForm } from "@/components/auth/auth-form";
+import { safeNext } from "@/lib/auth/validation";
+import "@/app/auth.css";
 import { SignOutButton } from "@/components/auth/sign-out-button";
 
 import { FormEvent, useMemo, useState } from "react";
@@ -9,7 +14,9 @@ import { validatePreferences } from "@/lib/settings-validation";
 import type { UserPreferences } from "@/types/nextwise";
 
 export default function SettingsPage() {
-  const { state, hydrated, setPreferences, resetDemo, storageWarning } = useNextwise();
+  const params = useSearchParams();
+  const account = params.get("account");
+  const { state, hydrated, isGuest, canSignIn, setPreferences, resetDemo, storageWarning } = useNextwise();
   const [draft, setDraft] = useState<UserPreferences | null>(null);
   const [saved, setSaved] = useState(false);
   const [showErrors, setShowErrors] = useState(false);
@@ -36,6 +43,24 @@ export default function SettingsPage() {
   if (!hydrated) return <div className="loading-line">Loading settings…</div>;
   return <div className="settings-screen">
     <div className="page-heading"><div><div className="date-line">Your workspace</div><h1>Settings</h1><p>Set the context NEXTWISE uses to make practical recommendations.</p></div></div>
+    <section className="settings-account" aria-label="Account">
+      <div className="account-row">
+        {isGuest ? <>
+          <div><strong>You’re not signed in</strong>
+            <p>Guest tasks stay in this browser, separate from your account.</p>
+          </div>
+          <Link className="button" href={account ? "/settings" : "/settings?account=login"} replace>
+            {account ? "Close" : "Sign in"}
+          </Link>
+        </> : <><strong>Signed in</strong><div className="settings-signout"><SignOutButton /></div></>}
+      </div>
+      {isGuest && (account === "login" || account === "signup") && (
+        <div className="auth-form-panel">
+          <AuthForm key={account} mode={account} configured={canSignIn} next={safeNext(params.get("next"))}
+            initialError={params.get("error") === "link" ? "This link is invalid or has expired. Request a new link and try again." : ""} />
+        </div>
+      )}
+    </section>
     <form className="settings-layout" onSubmit={submit} noValidate>
       <nav className="settings-nav" aria-label="Settings sections"><a href="#profile" className={activeSection === "profile" ? "selected" : ""} aria-current={activeSection === "profile" ? "location" : undefined} onClick={() => setActiveSection("profile")}><Settings2 size={15} /> Personal</a><a href="#schedule" className={activeSection === "schedule" ? "selected" : ""} aria-current={activeSection === "schedule" ? "location" : undefined} onClick={() => setActiveSection("schedule")}>Availability</a><a href="#display" className={activeSection === "display" ? "selected" : ""} aria-current={activeSection === "display" ? "location" : undefined} onClick={() => setActiveSection("display")}>Display</a><a href="#data" className={activeSection === "data" ? "selected" : ""} aria-current={activeSection === "data" ? "location" : undefined} onClick={() => setActiveSection("data")}>Data</a></nav>
       <div className="settings-content">
@@ -49,7 +74,7 @@ export default function SettingsPage() {
           <label className="settings-field" htmlFor="settings-energy">Default energy<select id="settings-energy" className="field" value={values.energy} onChange={(event) => update("energy", event.target.value as UserPreferences["energy"])}><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option></select></label>
         </section>
         <section className="settings-section surface" id="display"><div className="settings-section-head"><div><h2>Display</h2><p>Choose a comfortable reading mode.</p></div></div><label className="settings-field" htmlFor="settings-theme">Theme<select id="settings-theme" className="field" value={values.theme} onChange={(event) => update("theme", event.target.value as UserPreferences["theme"])}><option value="system">Match device</option><option value="light">Light</option><option value="dark">Dark</option></select></label><label className="settings-checkbox"><input type="checkbox" checked={values.contextPanelOpen} onChange={(event) => update("contextPanelOpen", event.target.checked)} /><span><b>Show context panels</b><small>Keep schedule and deadline details alongside Today.</small></span></label></section>
-        <section className="settings-section surface" id="data"><div className="settings-section-head"><div><h2>Local demo data</h2><p>Your tasks and preferences are stored in this browser only.</p></div></div><div className="data-status"><span className={`status-dot ${storageWarning ? "warn" : ""}`} /><span>{storageWarning ? "Changes are available for this session only" : "Saved on this device"}</span></div><button type="button" className="button" onClick={() => { if (resetDemo()) { setDraft(null); setShowErrors(false); setSaved(false); } }}><RotateCcw size={14} /> Reset demo data</button><div className="settings-signout"><SignOutButton /></div></section>
+        <section className="settings-section surface" id="data"><div className="settings-section-head"><div><h2>Browser storage</h2><p>Your tasks and preferences are stored in this browser only.</p></div></div><div className="data-status"><span className={`status-dot ${storageWarning ? "warn" : ""}`} /><span>{storageWarning ? "Changes are available for this session only" : "Saved on this device"}</span></div><button type="button" className="button" onClick={() => { if (resetDemo()) { setDraft(null); setShowErrors(false); setSaved(false); } }}><RotateCcw size={14} /> Reset demo data</button></section>
         <div className="settings-save-row"><span role="status" aria-live="polite">{dirty ? "Unsaved changes" : storageWarning ? "Changes are available for this session only." : saved ? <><Check size={14} /> Preferences saved</> : "All changes are saved."}</span><button className="button button-primary" type="submit" disabled={!dirty || Object.keys(errors).length > 0}><Save size={14} /> Save changes</button></div>
       </div>
     </form>

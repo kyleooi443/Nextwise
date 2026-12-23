@@ -6,7 +6,7 @@ import { validateAuthInput, safeNext, type AuthErrors } from '@/lib/auth/validat
 type Mode = 'login' | 'signup' | 'forgot' | 'reset' | 'resend';
 const copy = {
  resend: { title: 'One more step.', subtitle: 'Get a new link to verify your email address.', button: 'Send verification link', eyebrow: 'VERIFY YOUR EMAIL' },
- login: { title: 'Welcome back.', subtitle: 'Your next step is waiting for you.', button: 'Log in', eyebrow: 'PICK UP WHERE YOU LEFT OFF' },
+ login: { title: 'Welcome back.', subtitle: 'Your next step is waiting for you.', button: 'Sign in', eyebrow: 'PICK UP WHERE YOU LEFT OFF' },
  signup: { title: 'Start with one step.', subtitle: 'Create your account. Make space for progress.', button: 'Create account', eyebrow: 'A FRESH START' },
  forgot: { title: 'Let’s get you back in.', subtitle: 'Enter your email and we’ll send a password reset link.', button: 'Send reset link', eyebrow: 'RESET YOUR PASSWORD' },
  reset: { title: 'A fresh start.', subtitle: 'Choose a new password to secure your account.', button: 'Save new password', eyebrow: 'SET A NEW PASSWORD' },
@@ -30,7 +30,7 @@ export function AuthForm({ mode, configured, initialError = '', next = '/today' 
   } catch (cause) { setError(cause instanceof Error ? cause.message : 'Unable to connect. Please try again.'); requestAnimationFrame(() => errorRef.current?.focus()); }
   finally { inFlight.current = false; setBusy(false); }
  }
- if (sent) return <div className="auth-form-wrap auth-success"><span className="auth-mail-icon"><Mail size={25} /></span><h2>Check your inbox.</h2><p>{mode === 'forgot' ? 'If an account exists for' : mode === 'resend' ? 'If verification is needed for' : 'If this address can be registered,'} <strong>{email}</strong>{mode === 'forgot' ? ', you’ll receive a password reset link.' : ' you’ll receive an email with your next step.'}</p><p className="auth-hint">Check your spam folder too. For security, links expire and can only be used once.</p><Link className="button button-primary auth-submit" href="/login">Back to log in <ArrowRight size={17} /></Link><button className="auth-text-button" onClick={() => {setSent(false);setError('');}}>Use a different email</button></div>;
+ if (sent) return <div className="auth-form-wrap auth-success"><span className="auth-mail-icon"><Mail size={25} /></span><h2>Check your inbox.</h2><p>{mode === 'forgot' ? 'If an account exists for' : mode === 'resend' ? 'If verification is needed for' : 'If this address can be registered,'} <strong>{email}</strong>{mode === 'forgot' ? ', you’ll receive a password reset link.' : ' you’ll receive an email with your next step.'}</p><p className="auth-hint">Check your spam folder too. For security, links expire and can only be used once.</p><Link className="button button-primary auth-submit" href="/settings?account=login">Back to sign in <ArrowRight size={17} /></Link><button className="auth-text-button" onClick={() => {setSent(false);setError('');}}>Use a different email</button></div>;
  return <div className="auth-form-wrap"><span className="auth-eyebrow">{c.eyebrow}</span><h2>{c.title}</h2><p className="auth-intro">{c.subtitle}</p>
  {!configured && <div className="auth-alert" role="status">Account access is being set up. Please check back shortly.</div>}
  {error && <div ref={errorRef} className="auth-alert auth-error" role="alert" tabIndex={-1}>{error}</div>}
@@ -41,7 +41,7 @@ export function AuthForm({ mode, configured, initialError = '', next = '/today' 
  {newPassword && <label className="auth-field">Confirm password<input name="confirmPassword" type={show ? 'text' : 'password'} autoComplete="new-password" maxLength={128} placeholder="Enter your password again" required aria-invalid={!!errors.confirmPassword} aria-describedby={errors.confirmPassword ? 'confirm-error' : undefined} />{errors.confirmPassword && <span id="confirm-error" className="auth-field-error">{errors.confirmPassword}</span>}</label>}
  <button className="button button-primary auth-submit" type="submit" disabled={busy || !configured}>{busy ? <><LoaderCircle size={18} className="auth-spinner" /> Please wait…</> : <>{c.button}<ArrowRight size={18} /></>}</button>
  </form>
- {mode === 'login' ? <p className="auth-switch">New to nextwise? <Link href="/signup">Create an account</Link></p> : mode === 'signup' ? <p className="auth-switch">Already have an account? <Link href="/login">Log in</Link></p> : <Link className="auth-back" href="/login"><ArrowLeft size={15} /> Back to log in</Link>}
+ {mode === 'login' ? <p className="auth-switch">New to nextwise? <Link href="/settings?account=signup">Create an account</Link></p> : mode === 'signup' ? <p className="auth-switch">Already have an account? <Link href="/settings?account=login">Sign in</Link></p> : <Link className="auth-back" href="/settings?account=login"><ArrowLeft size={15} /> Back to sign in</Link>}
  {mode === 'login' && <p className="auth-switch auth-verification"><Link href="/resend-verification">Need a new verification email?</Link></p>}
  {mode === 'signup' && <p className="auth-local-note">Your workspace stays on this device. Signing up doesn’t enable cloud sync.</p>}
  </div>;

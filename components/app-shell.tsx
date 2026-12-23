@@ -28,7 +28,7 @@ function Brand() {
 export function AppShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
-  const { state, resetDemo, storageWarning } = useNextwise();
+  const { state, isGuest, resetDemo, storageWarning } = useNextwise();
   const [query, setQuery] = useState("");
   const [utilitiesOpen, setUtilitiesOpen] = useState(false);
   const [dismissedRevisionId, setDismissedRevisionId] = useState<string | undefined>();
@@ -124,7 +124,7 @@ export function AppShell({ children }: { children: ReactNode }) {
               </section>
               <Link href="/settings" onClick={() => setUtilitiesOpen(false)}><UserRound size={15} /> Profile & preferences</Link>
               <button type="button" onClick={() => { resetDemo(); setUtilitiesOpen(false); }}><ListTodo size={15} /> Reset demo data</button>
-              <SignOutButton />
+              {isGuest ? <Link href="/settings?account=login" onClick={() => setUtilitiesOpen(false)}>Sign in</Link> : <SignOutButton />}
             </div>
           </div>
         </header>

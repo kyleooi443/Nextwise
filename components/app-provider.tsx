@@ -15,6 +15,8 @@ function emptyWorkspace(name = "My workspace"): AppState {
 type AppContextValue = {
   state: AppState;
   hydrated: boolean;
+  isGuest: boolean;
+  canSignIn: boolean;
   storageWarning: boolean;
   updateTask: (id: string, updates: Partial<Task>) => void;
   addTask: (draft: TaskDraft) => void;
@@ -37,8 +39,9 @@ type AppContextValue = {
 
 const AppContext = createContext<AppContextValue | null>(null);
 
-export function AppProvider({ children, userId, displayName }: { children: React.ReactNode; userId: string; displayName: string }) {
-  const storageKey = workspaceStorageKey(userId);
+export function AppProvider({ children, userId, canSignIn, displayName }: { children: React.ReactNode; userId?: string; canSignIn: boolean; displayName: string }) {
+  const isGuest = !userId;
+  const storageKey = userId ? workspaceStorageKey(userId) : "nextwise-guest-v1";
   const [state, setState] = useState<AppState>(() => emptyWorkspace(displayName));
   const [loaded, setLoaded] = useState<{ key: string; canSave: boolean } | null>(null);
   const hydrated = loaded?.key === storageKey;
@@ -149,7 +152,7 @@ export function AppProvider({ children, userId, displayName }: { children: React
     return true;
   }, [hydrated]);
 
-  const value = useMemo(() => ({ state, hydrated, storageWarning, updateTask, addTask, deleteTask, setPreferences, setSelectedTask, setRecommendationOverride, startFocus, adjustFocus, toggleFocusPause, finishFocus, snoozeTask, blockTask, completeTask, acceptRevision, toggleBlockLock, undoLatestRevision, resetDemo }), [state, hydrated, storageWarning, updateTask, addTask, deleteTask, setPreferences, setSelectedTask, setRecommendationOverride, startFocus, adjustFocus, toggleFocusPause, finishFocus, snoozeTask, blockTask, completeTask, acceptRevision, toggleBlockLock, undoLatestRevision, resetDemo]);
+  const value = useMemo(() => ({ state, hydrated, isGuest, canSignIn, storageWarning, updateTask, addTask, deleteTask, setPreferences, setSelectedTask, setRecommendationOverride, startFocus, adjustFocus, toggleFocusPause, finishFocus, snoozeTask, blockTask, completeTask, acceptRevision, toggleBlockLock, undoLatestRevision, resetDemo }), [state, hydrated, isGuest, canSignIn, storageWarning, updateTask, addTask, deleteTask, setPreferences, setSelectedTask, setRecommendationOverride, startFocus, adjustFocus, toggleFocusPause, finishFocus, snoozeTask, blockTask, completeTask, acceptRevision, toggleBlockLock, undoLatestRevision, resetDemo]);
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>;
 }
 

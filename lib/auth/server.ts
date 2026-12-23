@@ -12,10 +12,15 @@ export async function serverAuth() {
     cookies: { getAll: () => jar.getAll(), setAll(values) { try { values.forEach(({ name, value, options }) => jar.set(name, value, options)); } catch { /* Server components rely on proxy for refreshed cookies. */ } } },
   });
 }
-export async function requireUser() {
-  if (!authConfigured()) redirect('/login');
+export async function currentUser() {
+  if (!authConfigured()) return null;
   const client = await serverAuth();
   const { data, error } = await client.auth.getUser();
-  if (error || !data.user || !data.user.email_confirmed_at) redirect('/login');
+  if (error || !data.user || !data.user.email_confirmed_at) return null;
   return data.user;
+}
+export async function requireUser() {
+  const user = await currentUser();
+  if (!user) redirect('/settings?account=login');
+  return user;
 }

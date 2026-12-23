@@ -8,7 +8,7 @@ export async function proxy(request: NextRequest) {
   cookieOptions:{httpOnly:true,sameSite:'lax',secure:process.env.NODE_ENV==='production',path:'/'},
   cookies:{getAll:()=>request.cookies.getAll(),setAll(values){values.forEach(({name,value})=>request.cookies.set(name,value));response=NextResponse.next({request});values.forEach(({name,value,options})=>response.cookies.set(name,value,options));}},
  });
- // A server-verified user is required again in the protected layout; no cookie trust shortcut.
+ // Refresh cookies here. The workspace verifies identity before selecting account storage.
  await client.auth.getClaims();
  response.headers.set('Cache-Control','private, no-store');
  return response;

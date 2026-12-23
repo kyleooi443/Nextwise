@@ -37,7 +37,7 @@ function closeOnEscape(event: KeyboardEvent<HTMLDetailsElement>) {
 
 export function TodayScreen() {
   const router = useRouter();
-  const { state, hydrated, setPreferences, setRecommendationOverride, startFocus, snoozeTask, blockTask, completeTask, acceptRevision, undoLatestRevision } = useNextwise();
+  const { state, hydrated, isGuest, setPreferences, setRecommendationOverride, startFocus, snoozeTask, blockTask, completeTask, acceptRevision, undoLatestRevision } = useNextwise();
   const taskHeading = useRef<HTMLHeadingElement>(null);
   const focusSuggestedTask = useRef(false);
   const scheduleHeading = useRef<HTMLHeadingElement>(null);
@@ -96,6 +96,7 @@ export function TodayScreen() {
         <div className="date-line">{dateText}</div>
         <h1>Today</h1>
         <p className="today-brief">{timeWindow} available. {deadlineSummary}</p>
+        {isGuest && <small className="guest-note">You’re not signed in. <Link href="/settings?account=login">Sign in from Settings</Link></small>}
       </div>
       <div className="today-controls">
         <details className="today-focus-settings" onKeyDown={closeOnEscape}>

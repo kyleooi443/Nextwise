@@ -2,10 +2,11 @@
 
 ## Run and preview
 
-`npm run dev` serves `/login`, `/signup`, `/forgot-password` and
-`/resend-verification`. The pages render without credentials, with an unavailable
-notice and disabled submit button. There is no mock success or authentication
-bypass. Protected workspace URLs redirect to login when signed out or unconfigured.
+Run `npm run dev` and choose **Open Nextwise** at `/` to start using Today.
+Guests can access the workspace without Supabase credentials. Settings offers
+optional sign-in and account creation. Old `/login` and `/signup` links redirect
+there. Without Supabase configuration, account forms show an unavailable notice
+and disable submission. Password changes still require a verified user.
 
 ## Local configuration
 
@@ -66,14 +67,13 @@ refreshes sessions; the workspace layout and password updates independently chec
 identity with Supabase. Auth responses are not cached. Signout uses POST and
 same-origin validation. Password changes request global signout.
 
-Workspace storage remains browser-local, under `nextwise-state-v1:<verified-user-id>`.
+The guest workspace uses `nextwise-guest-v1` in local storage. Anyone using the
+same browser profile can access it. Signing in switches to a separate workspace
+under `nextwise-state-v1:<verified-user-id>`. Signing out returns to guest data.
 New accounts start empty and use their signup display name. The old demo key is
 preserved and is **not** automatically claimed by the first account. This isolates
 normal account switching; it is not encryption against someone who controls the
 browser or its developer tools. Cloud persistence and RLS are separate work.
-
-Existing task/schedule routes keep their URLs; their files now live in
-`app/(workspace)` behind a server-verified layout. Public forms live in `app/(auth)`.
 
 ## Verification
 

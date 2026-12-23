@@ -1,3 +1,5 @@
-import { AuthForm } from '@/components/auth/auth-form';
-import { authConfigured } from '@/lib/auth/server';
-export default function Signup() { return <AuthForm mode="signup" configured={authConfigured()} />; }
+import { redirect } from "next/navigation";
+
+export default function Signup() {
+  redirect("/settings?account=signup");
+}

@@ -27,7 +27,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ act
   if(action==='logout'){
    const {error}=await client.auth.signOut({scope:'local'});
    if(error)return json({message:'Could not sign out. Please try again.'},503);
-   return json({redirect:'/login'});
+   return json({redirect:'/today'});
   }
   if(action==='login'){
    const {data,error}=await client.auth.signInWithPassword({email,password});
@@ -57,6 +57,6 @@ export async function POST(request: Request, { params }: { params: Promise<{ act
   const {error}=await client.auth.updateUser({password});
   if(error)return json({message:'Could not update your password. Choose a different passphrase or request a new reset link.'},400);
   await client.auth.signOut({scope:'global'});
-  return json({redirect:'/login'});
+  return json({redirect:'/settings?account=login'});
  } catch {return json({message:'Account access is temporarily unavailable. Please try again shortly.'},503);}
 }
