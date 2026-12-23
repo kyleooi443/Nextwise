@@ -1,61 +1,54 @@
-# NEXTWISE
+<p align="center">
+  <a href="https://nextwise-pi.vercel.app/">
+    <img src="docs/nextwise.svg" width="240" alt="nextwise">
+  </a>
+</p>
 
-**Stop planning. Start doing.**
+<p align="center">
+  <strong>Stop planning. Start doing.</strong><br>
+  Pick a task that fits your time and energy, then track how long you spend on it.
+</p>
 
-NEXTWISE is a working, deployed productivity MVP in active development. It helps
-people choose one meaningful next task, understand why it is recommended, and
-adjust flexible focus blocks when plans change.
+<p align="center">
+  <a href="https://nextwise-pi.vercel.app/today">Open Nextwise</a> ·
+  <a href="#run-locally">Run locally</a> ·
+  <a href="docs/deployment.md">Deployment</a>
+</p>
 
-- **Live app:** [nextwise-pi.vercel.app](https://nextwise-pi.vercel.app)
-- **Production branch:** `main`
-- **Stack:** Next.js, TypeScript, Supabase Auth, Upstash Redis, Vercel
-- **Current data model:** task and preference data stay in browser storage; they
-  do not sync between devices yet.
+## Try it in 15 minutes
 
-## What works today
+1. In **Inbox**, type `Review lecture notes tomorrow`. Nextwise turns “tomorrow” into a deadline.
+2. In **Today**, open **Focus settings** and choose **15 min** and your energy level. Check the suggested task and why it fits.
+3. Start a **Focus** session. If you run out of time, choose **Partially done** to keep the remaining work on your plan.
+4. Check **Timeline** for schedule changes, **Review** for session history, and **Insights** for your focus activity over time.
 
-- Today view recommends a task using deadline, importance, time fit, energy,
-  dependencies, start effort, and dismissal history.
-- Inbox supports capture, editing, dependencies, filters, completion, and date
-  phrases such as “today,” “tomorrow,” and “in 3 days.”
-- Focus sessions support pause, resume, duration changes, and completed,
-  partial, blocked, or not-started outcomes.
-- Timeline supports day and week views, fixed commitments, flexible blocks,
-  revisions, accept, and undo.
-- Reviews, evidence-based insights, editable preferences, themes, and local
-  persistence are available.
-- Signup, email verification, login, and password recovery use Supabase Auth.
+## Where your work lives
+
+You can start as a guest. **Settings** offers optional sign-in, work hours, and appearance controls.
+
+Nextwise stores tasks, sessions, and preferences in **IndexedDB**. Tabs in the same browser profile share updates. Guest and signed-in workspaces stay separate, so signing out brings you back to your guest tasks.
+
+**There’s no cross-device sync.** Clearing site data can erase your work. Anyone using your browser profile can open the guest workspace.
 
 ## Run locally
 
-```bash
-npm install
+Use Node.js 24 or newer and npm. Guest mode needs no API keys.
+
+```sh
+git clone https://github.com/kyleooi443/Nextwise.git
+cd Nextwise
+npm ci
 npm run dev
 ```
 
-Open `http://localhost:3000`. If that port is in use, Next.js selects another
-available port. Local authentication needs the variables described in
-[Authentication](docs/authentication.md).
+Open [localhost:3000](http://localhost:3000) or the address printed in the terminal. For optional account features, follow the [Supabase Auth and Upstash Redis setup](docs/authentication.md).
 
-## Project checks
+## Check your changes
 
-```bash
+```sh
+node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test lib/*.test.mjs lib/auth/*.test.mjs
 npm run lint
 npm run build
-node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test lib/auth/security.test.mjs
 ```
 
-## Project status
-
-The deployed MVP is usable and the project is actively being developed. Cloud
-sync for tasks and preferences, calendar sync, voice capture, and AI services
-are not implemented. See [Deployment](docs/deployment.md) for the live setup and
-remaining launch checks.
-
-## Documentation
-
-- [Authentication](docs/authentication.md): local setup, email links, sessions,
-  and rate limits.
-- [Deployment](docs/deployment.md): current Vercel setup and release checks.
-- [Brand implementation](docs/brand-implementation.md): UI work, verification,
-  and outstanding brand assets.
+The app uses Next.js and TypeScript. Vercel deploys `main` to production. See the [release checklist](docs/deployment.md) and [brand guidelines](docs/brand-implementation.md).

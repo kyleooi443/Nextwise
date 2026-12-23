@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="264" height="64" viewBox="0 0 264 64" role="img" aria-labelledby="name">
+  <title id="name">nextwise</title>
+  <style>
+    text { fill: #17191c; }
+    @media (prefers-color-scheme: dark) {
+      text { fill: #fafaf8; }
+      rect { stroke: #444c56; stroke-width: 2; }
+    }
+  </style>
+  <rect width="64" height="64" rx="16" fill="#17191c" />
+  <path d="M19 19 45 45M19 45 28 36" fill="none" stroke="#fafaf8" stroke-width="6" stroke-linecap="round" />
+  <path d="M36 28 45 19M35 19h10v10" fill="none" stroke="#7594ff" stroke-width="6" stroke-linecap="round" stroke-linejoin="round" />
+  <text x="80" y="49" font-family="Manrope, system-ui, sans-serif" font-size="44" font-weight="800" letter-spacing="-2" textLength="180" lengthAdjust="spacingAndGlyphs">nextwise</text>
+</svg>
