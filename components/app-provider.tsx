@@ -5,7 +5,7 @@ import { Check, X } from "lucide-react";
 import { workspaceStorageKey } from "@/lib/auth/workspace";
 import { createSeedState, newId } from "@/data/seed";
 import { rebuildPlan, undoRevision } from "@/lib/reschedule";
-import { loadWorkspace, saveWorkspace } from "@/lib/workspace-storage";
+import { createWorkspaceStore } from "@/lib/workspace-storage";
 import type { AppState, FocusOutcome, Task, TaskDraft, UserPreferences } from "@/types/nextwise";
 
 function emptyWorkspace(name = "My workspace"): AppState {
@@ -19,8 +19,8 @@ type AppContextValue = {
   isGuest: boolean;
   canSignIn: boolean;
   storageWarning: boolean;
-  updateTask: (id: string, updates: Partial<Task>) => void;
-  addTask: (draft: TaskDraft) => void;
+  updateTask: (id: string, updates: Partial<Task>, original?: Task) => Promise<boolean>;
+  addTask: (draft: TaskDraft) => Promise<boolean>;
   deleteTask: (id: string) => void;
   setPreferences: (updates: Partial<UserPreferences>) => void;
   setSelectedTask: (id: string) => void;
@@ -49,13 +49,18 @@ export function AppProvider({ children, userId, canSignIn, displayName }: { chil
     undo?: { previous: AppState; message: string };
   }>(() => ({ state: emptyWorkspace(displayName) }));
   const { state, undo } = workspace;
-  const setState = useCallback((update: React.SetStateAction<AppState>, message?: string) => {
-    setWorkspace((current) => {
-      const next = typeof update === "function" ? update(current.state) : update;
-      if (current.state === next) return current;
-      return { state: next, undo: message ? { previous: current.state, message } : undefined };
-    });
-  }, []);
+  const [loaded, setLoaded] = useState<{ key: string; store: ReturnType<typeof createWorkspaceStore>; notify: () => void } | null>(null);
+  const hydrated = loaded?.key === storageKey;
+  const [storageWarning, setStorageWarning] = useState(false);
+  const setState = useCallback(async (change: (state: AppState) => AppState, message?: string) => {
+    if (!loaded || loaded.key !== storageKey) return false;
+    const result = await loaded.store.update(change);
+    const { state, previous, canSave } = result;
+    if (canSave && state !== previous) loaded.notify();
+    setStorageWarning(!canSave);
+    setWorkspace({ state, undo: message && state !== previous ? { previous, message } : undefined });
+    return state !== previous;
+  }, [loaded, storageKey]);
   useEffect(() => {
     if (!undo) return;
     const timer = window.setTimeout(() => {
@@ -65,26 +70,33 @@ export function AppProvider({ children, userId, canSignIn, displayName }: { chil
     return () => window.clearTimeout(timer);
   }, [undo]);
 
-  const [loaded, setLoaded] = useState<{ key: string; canSave: boolean } | null>(null);
-  const hydrated = loaded?.key === storageKey;
-  const [storageWarning, setStorageWarning] = useState(false);
-
   useEffect(() => {
-    const id = window.setTimeout(() => {
-      const stored = loadWorkspace(window, storageKey, emptyWorkspace(displayName));
-      setState(stored.state);
-      setStorageWarning(!stored.canSave);
-      setLoaded({ key: storageKey, canSave: stored.canSave });
-    }, 0);
-    return () => window.clearTimeout(id);
-  }, [storageKey, displayName, setState]);
-
-  useEffect(() => {
-    if (loaded?.key !== storageKey) return;
-    const saved = saveWorkspace(window, storageKey, state, loaded.canSave);
-    const id = window.setTimeout(() => setStorageWarning(!saved), 0);
-    return () => window.clearTimeout(id);
-  }, [state, loaded, storageKey]);
+    const store = createWorkspaceStore(window, storageKey, emptyWorkspace(displayName));
+    const channel = typeof BroadcastChannel === "function" ? new BroadcastChannel(storageKey) : undefined;
+    let disposed = false;
+    function notify() {
+      if (!disposed) channel?.postMessage("changed");
+    }
+    async function refresh() {
+      const latest = await store.refresh();
+      if (disposed) return;
+      setWorkspace(current => current.state === latest.state ? current : { state: latest.state });
+      setStorageWarning(!latest.canSave);
+    }
+    void refresh().then(() => {
+      if (!disposed) setLoaded({ key: storageKey, store, notify });
+    });
+    channel?.addEventListener("message", refresh);
+    window.addEventListener("pageshow", refresh);
+    window.addEventListener("focus", refresh);
+    return () => {
+      disposed = true;
+      channel?.removeEventListener("message", refresh);
+      channel?.close();
+      window.removeEventListener("pageshow", refresh);
+      window.removeEventListener("focus", refresh);
+    };
+  }, [storageKey, displayName]);
 
   useEffect(() => {
     if (!hydrated) return;
@@ -101,17 +113,19 @@ export function AppProvider({ children, userId, canSignIn, displayName }: { chil
     return () => media.removeEventListener("change", applyTheme);
   }, [hydrated, state.preferences.theme, state.preferences.accent]);
 
-  const reviseTask = useCallback((id: string, updates: Partial<Task>, trigger: string, feedback?: string) => {
-    setState((current) => {
+  const reviseTask = useCallback((id: string, updates: Partial<Task>, trigger: string, feedback?: string, original?: Task) => {
+    return setState((current) => {
+      const latest = current.tasks.find(task => task.id === id);
+      if (!latest || (original && JSON.stringify(latest) !== JSON.stringify(original))) return current;
       const base = { ...current, tasks: current.tasks.map((task) => task.id === id ? { ...task, ...updates } : task) };
       const revision = rebuildPlan(base, trigger);
       return { ...base, blocks: revision.updatedPlan, revisions: [revision, ...base.revisions] };
     }, feedback);
   }, [setState]);
-  const updateTask = useCallback((id: string, updates: Partial<Task>) => reviseTask(id, updates, "task details changed"), [reviseTask]);
+  const updateTask = useCallback((id: string, updates: Partial<Task>, original?: Task) => reviseTask(id, updates, "task details changed", undefined, original), [reviseTask]);
   const addTask = useCallback((draft: TaskDraft) => {
     const task: Task = { ...draft, id: newId("task"), createdAt: new Date().toISOString(), status: "todo", dependencies: draft.dependencies ?? [], dismissals: 0 };
-    setState((current) => ({ ...current, tasks: [task, ...current.tasks], selectedTaskId: task.id }));
+    return setState((current) => ({ ...current, tasks: [task, ...current.tasks], selectedTaskId: task.id }));
   }, [setState]);
   const deleteTask = useCallback((id: string) => setState((current) => {
     const base = { ...current, tasks: current.tasks.filter((task) => task.id !== id).map((task) => ({ ...task, dependencies: task.dependencies.filter((dependency) => dependency !== id) })), blocks: current.blocks.filter((block) => block.taskId !== id) };
@@ -171,7 +185,7 @@ export function AppProvider({ children, userId, canSignIn, displayName }: { chil
     if (!hydrated || !window.confirm("Replace your workspace, including tasks, schedule, focus history, and preferences, with demo data?")) {
       return false;
     }
-    setState(createSeedState());
+    setState(() => createSeedState());
     return true;
   }, [hydrated, setState]);
 
@@ -180,7 +194,7 @@ export function AppProvider({ children, userId, canSignIn, displayName }: { chil
     {children}
     {undo && <div className="task-toast" key={state.revisions[0]?.id}>
       <Check size={16} aria-hidden="true" /><span role="status">{undo.message}</span>
-      <button type="button" onClick={() => setWorkspace(current => current.undo === undo ? { state: undo.previous } : current)}>Undo</button>
+      <button type="button" onClick={() => setState(current => current === state ? undo.previous : current)}>Undo</button>
       <button type="button" aria-label="Dismiss task notification" onClick={() => setWorkspace(current => ({ state: current.state }))}><X size={15} aria-hidden="true" /></button>
     </div>}
   </AppContext.Provider>;

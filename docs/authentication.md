@@ -67,7 +67,12 @@ refreshes sessions; the workspace layout and password updates independently chec
 identity with Supabase. Auth responses are not cached. Signout uses POST and
 same-origin validation. Password changes request global signout.
 
-The guest workspace uses `nextwise-guest-v1` in local storage. Anyone using the
+The browser stores workspaces in IndexedDB (`nextwise-workspaces`). Each edit
+reads and writes the latest record in one transaction. Open tabs refresh after
+a commit. Existing localStorage records are read until the first successful
+write to IndexedDB. Reload older tabs before editing after this upgrade.
+
+The guest workspace uses `nextwise-guest-v1`. Anyone using the
 same browser profile can access it. Signing in switches to a separate workspace
 under `nextwise-state-v1:<verified-user-id>`. Signing out returns to guest data.
 New accounts start empty and use their signup display name. The old demo key is

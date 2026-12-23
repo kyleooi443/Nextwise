@@ -49,8 +49,11 @@ export function TaskEditor({ task, initialText = "", onClose }: { task?: Task; i
   const [detailsOpen, setDetailsOpen] = useState(Boolean(task));
   const [error, setError] = useState("");
 
-  function submit(event: FormEvent<HTMLFormElement>) {
+  const [saving, setSaving] = useState(false);
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (saving) return;
     const parsed = parseCapture(title || quick, timeZone);
     const cleanTitle = (title || parsed.title).trim();
     if (!cleanTitle) { setError("Add a task name to continue."); return; }
@@ -73,9 +76,18 @@ export function TaskEditor({ task, initialText = "", onClose }: { task?: Task; i
       microStep: microStep.trim() || `Open what you need and spend the first ${Math.min(10, Number(estimate) || 25)} minutes getting started.`,
       dependencies: dependency ? [dependency] : [],
     };
-    if (task) updateTask(task.id, { ...draft, dependencies: draft.dependencies ?? [] });
-    else addTask(draft);
-    onClose();
+    setSaving(true);
+    try {
+      const changed = task
+        ? await updateTask(task.id, { ...draft, dependencies: draft.dependencies ?? [] }, task)
+        : await addTask(draft);
+      if (changed) onClose();
+      else setError("This task changed or was deleted in another tab. Copy your edits before closing, then reopen the task.");
+    } catch {
+      setError("Couldn’t save the task. Please try again.");
+    } finally {
+      setSaving(false);
+    }
   }
 
   return <Dialog className="task-modal" labelledBy="task-modal-title" onDismiss={onClose}>
@@ -102,7 +114,7 @@ export function TaskEditor({ task, initialText = "", onClose }: { task?: Task; i
         <label className="form-label full-width">Notes <span className="optional">Optional</span><textarea className="field textarea" value={description} onChange={(event) => setDescription(event.target.value)} placeholder="Add context or useful links" rows={3} /></label>
       </div></div></div>
       {error && <p className="form-error" role="alert">{error}</p>}
-      <div className="modal-actions"><button type="button" className="button" onClick={onClose}>Cancel</button><button type="submit" className="button button-primary"><Check size={15} />{task ? "Save changes" : "Add task"}</button></div>
+      <div className="modal-actions"><button type="button" className="button" onClick={onClose}>Cancel</button><button type="submit" disabled={saving} className="button button-primary"><Check size={15} />{task ? "Save changes" : "Add task"}</button></div>
     </form>
   </Dialog>;
 }
