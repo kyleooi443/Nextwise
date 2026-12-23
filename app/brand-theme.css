@@ -1,11 +1,3 @@
-@font-face {
-  font-family: "Manrope";
-  src: url("/fonts/manrope-variable.ttf") format("truetype");
-  font-style: normal;
-  font-weight: 200 800;
-  font-display: swap;
-}
-
 /* Brand primitives stay fixed. Components consume the semantic roles below. */
 :root {
   color-scheme: light;
@@ -20,12 +12,12 @@
   --slate: #606771;
   --border: #e3e5e7;
   --control-border: #8b929c;
-  --accent: #315cf5;
+  --accent: #284fd5;
   --accent-soft: #eaf0ff;
   --accent-border: #b8c7ff;
   --warm-soft: #fbecdf;
   --warning: #d68a36;
-  --error: #c94d4d;
+  --error: #ae383d;
   --error-soft: #fbe9e8;
   --action: #17191c;
   --on-action: var(--brand-white);
@@ -38,10 +30,25 @@
   --chart-partial: var(--warning);
   --chart-blocked: var(--error);
   --chart-skipped: var(--slate);
-  --radius-card: 12px;
-  --radius-control: 8px;
+  --radius-card: 16px;
+  --radius-control: 10px;
   --motion-feedback: 150ms;
-  --motion-spring: cubic-bezier(.22, 1.42, .46, 1);
+  --font-ui: -apple-system, BlinkMacSystemFont, system-ui, "Segoe UI", sans-serif;
+  --display: clamp(30px, 3.8vw, 44px);
+  --title: clamp(24px, 2.2vw, 30px);
+  --headline: 17px;
+  --body: 15px;
+  --callout: 14px;
+  --caption: 13px;
+  --footnote: 12px;
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --motion-quick: cubic-bezier(.22, 1.18, .36, 1);
+  --motion-spring: cubic-bezier(.24, 1.14, .36, 1);
+  --motion-soft: cubic-bezier(.22, 1.03, .34, 1);
   --motion-settle: cubic-bezier(.2, .75, .2, 1);
 }
 
@@ -68,7 +75,20 @@ html[data-theme="dark"], .focus-screen {
   --disabled: #9aaba0;
 }
 
-body { font-size: 15px; }
+[data-accent="blue"] { --palette: light-dark(#284fd5, #86a2ff); }
+[data-accent="jade"] { --palette: light-dark(#067257, #66d7b4); }
+[data-accent="violet"] { --palette: light-dark(#7442c2, #c2a2ff); }
+[data-accent="rose"] { --palette: light-dark(#b12f5e, #ff92b1); }
+[data-accent="amber"] { --palette: light-dark(#995206, #ffba63); }
+html[data-accent]:not([data-accent="blue"]) {
+  --accent: var(--palette);
+  --accent-soft: color-mix(in srgb, var(--accent) 14%, var(--surface));
+  --accent-border: color-mix(in srgb, var(--accent) 48%, var(--surface));
+  --focus-ring: var(--accent);
+  --blue: var(--accent);
+}
+
+body { font-size: var(--body); line-height: 1.45; }
 ::selection { background: var(--accent-soft); color: var(--ink); }
 :focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 3px; }
 .surface, .task-modal, .outcome-modal { border-radius: var(--radius-card); }
@@ -86,20 +106,25 @@ button:disabled { color: var(--disabled); opacity: .65; }
 }
 .button:active:not(:disabled), .icon-button:active:not(:disabled) { filter: brightness(.94); }
 .app-frame { background: var(--paper); }
-.brand { gap: 9px; font-family: "Manrope", sans-serif; font-weight: 800; letter-spacing: -.035em; font-size: 23px; line-height: 1; }
+.brand { gap: 9px; font-family: var(--font-ui); font-weight: 800; letter-spacing: -.035em; font-size: 23px; line-height: 1; }
 .brand-symbol { display: block; width: 28px; height: 28px; flex: 0 0 auto; }
-.focus-wordmark { font-family: "Manrope", sans-serif; font-size: 17px; font-weight: 800; letter-spacing: -.035em; }
+.focus-wordmark { font-family: var(--font-ui); font-size: 17px; font-weight: 800; letter-spacing: -.035em; }
 .focus-wordmark .brand-symbol { width: 24px; height: 24px; }
 .nav-link { min-height: 44px; }
 .nav-link.active, .settings-nav a.selected { background: var(--accent-soft); color: var(--accent); }
 .nav-link.active::before { background: var(--accent); }
-.page-heading h1 { font-weight: 750; letter-spacing: -.045em; line-height: 1.2; }
+.page-heading h1 { font-size: var(--title); font-weight: 700; letter-spacing: -.035em; line-height: 1.2; }
 .page-heading p { line-height: 1.6; }
 
 .insights-reflection { background: var(--warm-soft); }
 .reflection-icon { background: var(--brand-apricot); color: var(--brand-charcoal); }
 
 .focus-screen { background: #000; color: var(--ink); }
+.focus-screen .button { background: var(--surface); color: var(--ink); }
+.focus-screen .button:hover { background: var(--soft); }
+.focus-screen .focus-choice-icon { background: var(--action); color: var(--on-action); }
+.focus-screen .focus-choice-main > span { flex-wrap: wrap; }
+.focus-screen :is(.focus-choice-main small, .focus-setup-top > span, .focus-setup-top > a) { font-size: var(--footnote); }
 .focus-screen .focus-wordmark, .focus-screen .focus-done, .focus-screen .focus-next button { color: var(--ink); }
 .focus-screen .focus-exit, .focus-screen .focus-toolbar-action { color: var(--slate); }
 .focus-screen .pause-control { background: var(--action); color: var(--on-action); }
@@ -149,11 +174,11 @@ button:disabled { color: var(--disabled); opacity: .65; }
 
 @media (prefers-reduced-motion: no-preference) {
   :where(button, a[href], summary, label:has(input:is([type=checkbox], [type=radio])), select, input:is([type=checkbox], [type=radio])) {
-    transition: scale 260ms var(--motion-spring), background-color var(--motion-feedback) ease,
+    transition: scale 230ms var(--motion-quick), background-color var(--motion-feedback) ease,
       border-color var(--motion-feedback) ease, color var(--motion-feedback) ease;
   }
   :where(button, a[href], summary, label:has(input:is([type=checkbox], [type=radio])), select, input:is([type=checkbox], [type=radio])):not(:disabled, [aria-disabled="true"]):active {
-    scale: .94;
+    scale: .97;
     transition-duration: 55ms;
   }
   :where(input:not([type=range]), textarea, select, .global-search) {
@@ -194,8 +219,7 @@ button:disabled { color: var(--disabled); opacity: .65; }
   .mobile-drawer-backdrop[inert] { opacity: 0; transition-delay: 0s, 280ms; }
   .mobile-drawer { translate: 0 0; transition: translate 280ms var(--motion-settle); }
   .mobile-drawer-backdrop[inert] .mobile-drawer { translate: -100% 0; }
-  .modal-backdrop { animation: backdrop-enter 220ms ease-out backwards; }
-  .task-modal, .outcome-modal { animation: dialog-enter 340ms var(--motion-spring) backwards; }
+  .task-modal, .outcome-modal { animation: dialog-enter 280ms var(--motion-soft) backwards; }
 
   .energy-slider { transition: --energy-position 300ms var(--motion-spring); }
   .energy-slider:has(input:active) { transition-timing-function: var(--motion-settle); transition-duration: 150ms; }
@@ -215,9 +239,9 @@ button:disabled { color: var(--disabled); opacity: .65; }
     .timeline-revision, .timeline-day, .timeline-side-panel, .week-agenda,
     .review-panel, .review-metric, .main-content .insights-screen .surface, .settings-section,
     .focus-setup, .focus-task-area, .focus-clock-wrap, .focus-next, .auth-story, .auth-form-wrap
-  ) { animation: content-enter 390ms var(--motion-settle) var(--content-delay, 0ms) backwards; }
+  ) { animation: content-enter 240ms var(--motion-settle) var(--content-delay, 0ms) backwards; }
   :where(.today-controls, .today-screen > .focus-calendar, .inbox-toolbar, .timeline-side-panel, .focus-clock-wrap) { --content-delay: 55ms; }
-  :where(.today-attention, .recommendation, .today-summary, .today-grid > section, .today-context, .focus-next) { --content-delay: 105ms; }
+  :where(.today-attention, .recommendation, .today-summary, .today-grid > section, .today-context, .focus-next) { --content-delay: 60ms; }
   :where(.inbox-row, .review-metric):nth-child(2) { --content-delay: 45ms; }
   :where(.inbox-row, .review-metric):nth-child(3) { --content-delay: 90ms; }
 
@@ -227,7 +251,7 @@ button:disabled { color: var(--disabled); opacity: .65; }
 }
 
 @keyframes dock-enter {
-  from { opacity: 0; translate: 0 -16px; scale: .9; }
+  from { opacity: 0; translate: 0 -5px; scale: .98; }
   to { opacity: 1; translate: 0 0; scale: 1; }
 }
 @keyframes nav-select {
@@ -236,7 +260,7 @@ button:disabled { color: var(--disabled); opacity: .65; }
   100% { scale: 1; }
 }
 @keyframes content-enter {
-  from { opacity: 0; translate: 0 14px; }
+  from { opacity: 0; translate: 0 5px; }
   to { opacity: 1; translate: 0 0; }
 }
 @keyframes menu-enter {
@@ -254,3 +278,124 @@ button:disabled { color: var(--disabled); opacity: .65; }
 
 .settings-signout { margin-top: 20px; }
 .settings-signout button { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 14px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: var(--ink); }
+
+/* Floating controls share one material. Recompute inherited colors inside Focus. */
+:root, .focus-screen {
+  --glass: var(--surface);
+  --edge-light: #ffffffab;
+  --elevation: 0 8px 24px #141a2210, 0 2px 6px #141a220a;
+}
+html[data-theme="dark"], .focus-screen {
+  --edge-light: #ffffff12;
+  --elevation: 0 8px 24px #0004, 0 2px 6px #0002;
+}
+@supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  @media not (prefers-reduced-transparency: reduce) {
+    :root, html[data-theme="dark"], .focus-screen {
+      --glass: color-mix(in srgb, var(--surface) 89%, transparent);
+      --blur: saturate(132%) blur(16px);
+    }
+  }
+}
+html body :is(.navigation-dock, .profile-menu, .mobile-drawer, .today-control-panel, .task-action-list,
+  .focus-adjust, dialog.surface, .settings-save-row[data-sticky="true"], .task-toast, .activity-tooltip) {
+  background: var(--glass);
+  -webkit-backdrop-filter: var(--blur, none);
+  backdrop-filter: var(--blur, none);
+  box-shadow: inset 0 1px 0 var(--edge-light), var(--elevation);
+  border-color: var(--border);
+  color: var(--ink);
+}
+dialog.surface { margin: auto; max-width: calc(100vw - 28px); max-height: calc(100dvh - 32px); }
+dialog.surface::backdrop { background: #080b125e; }
+body:has(dialog[open], .mobile-drawer-backdrop:not([inert])) { overflow: hidden; }
+.mobile-drawer { overflow-y: auto; padding-block: max(16px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-bottom)); }
+.today-control-panel, .task-action-list { max-height: min(70dvh, 460px); overflow-y: auto; overscroll-behavior: contain; }
+.profile-menu { max-height: calc(100dvh - 104px); }
+.app-frame .navigation-dock .nav-link { width: 44px; justify-content: center; }
+.app-frame.today-frame .navigation-dock .nav-link.active { background: transparent; }
+.navigation-dock .nav-link > span { box-shadow: var(--elevation); }
+:is(.profile-menu, .task-action-list) :is(a, button) { border-radius: var(--radius-control); }
+.main-content :is(button, a, input, summary, select, textarea) { scroll-margin-block: 100px 84px; }
+.today-screen :is(.today-brief, .today-row-detail b), .task-notes { font-size: var(--callout); line-height: 1.45; }
+.today-screen .focus-calendar-head h2 { font-size: clamp(20px, 2vw, 24px); }
+.today-screen .focus-calendar.surface { padding: clamp(14px, 2vw, 20px); margin-bottom: var(--space-4); }
+.today-screen .focus-calendar-year .focus-calendar-body { margin-top: var(--space-3); }
+.today-screen .focus-calendar-year .focus-calendar-plot { padding-block: 6px; }
+.today-screen .focus-calendar-year .focus-calendar-details { gap: var(--space-2); }
+.today-summary b, .risk-list .tag, .today-section-head h2 { font-weight: 650; }
+.main-content :is(.tag, .eyebrow, .duration, .project-label, .timeline-time time, .focus-calendar-legend, .task-effort span,
+  .session-time, .session-status, .week-event time, .week-event > span, .review-status, .review-metric small, .event-kind, .schedule-row time),
+.focus-screen :is(.focus-adjust, .focus-adjust button, .focus-adjust input, .focus-next small, .outcome-options small) { font-size: var(--footnote); }
+.main-content :is(.timeline-panel-heading, .timeline-event-info, .review-panel, .insights-chart) p { line-height: 1.5; }
+.focus-clock { font-family: var(--font-ui); font-variant-numeric: tabular-nums; letter-spacing: -.045em; }
+:is(.timeline-summary, .timeline-availability, .today-summary, .activity-reading, .settings-two-col, .task-effort, .focus-chart-axis) { font-variant-numeric: tabular-nums; }
+.focus-screen .focus-adjust { border-radius: var(--radius-card); padding: var(--space-3); }
+.focus-screen .focus-adjust button { border-radius: var(--radius-control); }
+.focus-screen .focus-adjust > div { gap: var(--space-1); }
+.focus-screen .focus-adjust > span { font-weight: 650; font-size: var(--caption); }
+.task-fields { display: grid; grid-template-rows: 1fr; }
+.task-fields[inert] { grid-template-rows: 0fr; visibility: hidden; }
+.task-fields > div { min-height: 0; overflow: clip; overflow-clip-margin: 5px; }
+.task-notes p { margin: var(--space-1) 0; overflow-wrap: anywhere; color: var(--slate); }
+.task-disclosure { display: inline-flex; align-items: center; gap: var(--space-1); min-height: 28px; padding: 0; border: 0; background: transparent; color: var(--slate); font-size: var(--caption); }
+.task-disclosure:hover { color: var(--ink); }
+.task-disclosure[aria-expanded="true"] svg { rotate: 180deg; }
+.task-priority { font-size: var(--footnote); color: var(--ink); font-weight: 650; }
+.task-toast { position: fixed; bottom: max(16px, env(safe-area-inset-bottom)); left: 50%; translate: -50% 0; z-index: 45; display: flex; align-items: center; gap: var(--space-2); width: max-content; max-width: calc(100% - 24px); padding: var(--space-1) var(--space-2) var(--space-1) var(--space-4); border: 1px solid var(--border); border-radius: var(--radius-card); font-size: var(--callout); }
+.task-toast button { display: grid; place-items: center; min-height: 44px; min-width: 44px; border: 0; border-radius: var(--radius-control); background: transparent; color: var(--ink); font-weight: 650; }
+.task-toast button:hover { background: var(--soft); }
+.task-toast > svg { color: var(--success); }
+.activity-tooltip { inset: auto; margin: 0; border-style: solid; position: fixed; z-index: 50; width: min(248px, calc(100vw - 16px)); padding: 8px 12px; border: 1px solid var(--border); border-radius: 12px; pointer-events: none; text-align: center; font-size: var(--caption); line-height: 1.4; }
+.focus-calendar-scroll { touch-action: pan-x pan-y pinch-zoom; }
+.focus-calendar-day { border-radius: 4px; }
+.focus-calendar-day:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
+.focus-calendar .focus-calendar-day[aria-pressed="true"][data-level="4"] { box-shadow: inset 0 0 0 2px var(--surface), inset 0 0 0 4px var(--ink); }
+.loading-line::after { content: ""; display: block; max-width: 38rem; height: 64px; margin-top: var(--space-4); border-radius: var(--radius-card); background: var(--soft); }
+@media (max-width: 520px) {
+  .outcome-options { grid-template-columns: minmax(0, 1fr); }
+  .task-modal .form-grid { grid-template-columns: minmax(0, 1fr); }
+  .task-modal .form-grid .full-width { grid-column: auto; }
+  .focus-calendar-year .focus-calendar-drag-hint { display: none; }
+  .focus-calendar-year .focus-calendar-legend { column-gap: 6px; }
+  .navigation-dock .profile-menu { max-width: calc(100vw - 56px); }
+  .task-row-actions button, .task-disclosure { min-height: 36px; }
+  .focus-adjust > div { justify-content: center; }
+}
+@media (pointer: coarse) {
+  input.field, select.field, textarea.field, .global-search input, .inbox-search input, .quick-capture input { font-size: 16px; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .dock-indicator { transition: transform 310ms var(--motion-spring), opacity 140ms ease; }
+  body, .app-frame, .app-main, .surface, .settings-choice > span, .navigation-dock { transition: background-color 190ms ease, border-color 190ms ease, color 150ms ease; }
+  .task-fields { transition: grid-template-rows 200ms var(--motion-settle), visibility 0s; }
+  .task-fields[inert] { transition-delay: 0s, 200ms; }
+  .task-disclosure svg { transition: rotate 200ms var(--motion-spring); }
+  .completion-track i { transition: transform 300ms var(--motion-settle); }
+  .focus-calendar-day { transition: scale 170ms var(--motion-quick), box-shadow 170ms ease, border-color 120ms ease; }
+  .activity-reading, .task-toast, .review-revision-details, .empty-inbox, .review-empty, .timeline-empty, .insights-chart-empty { animation: content-enter 200ms var(--motion-settle); }
+  .settings-checkbox input:checked { animation: confirm 180ms var(--motion-quick); }
+  .review-metric dd, .insights-metric dd { animation: content-enter 200ms var(--motion-settle); }
+  @supports selector(details::details-content) {
+    .review-revision::details-content, .today-focus-settings::details-content, .task-actions::details-content {
+      opacity: 0;
+      transition: opacity 150ms ease, content-visibility 150ms allow-discrete;
+    }
+    .review-revision[open]::details-content, .today-focus-settings[open]::details-content, .task-actions[open]::details-content { opacity: 1; }
+  }
+  .settings-choice input:checked + span, .segmented-control button[aria-pressed="true"] { animation: confirm 180ms var(--motion-quick); }
+  .activity-tooltip:popover-open { animation: backdrop-enter 110ms ease-out; }
+  .activity-reading .focus-calendar-value b, .task-toast > svg, .is-complete .task-check svg { display: inline-block; animation: confirm 250ms var(--motion-quick); }
+  .focus-adjust:popover-open { transform-origin: top right; animation: menu-enter 220ms var(--motion-spring); }
+  .loading-line::after { animation: loading-fade 950ms ease-in-out alternate infinite; }
+  dialog.surface::backdrop { animation: backdrop-enter 180ms ease; }
+  @media (hover: hover) {
+    .focus-calendar-day:hover { scale: 1.07; position: relative; z-index: 1; }
+  }
+}
+@keyframes confirm { from { opacity: .4; transform: scale(.92); } }
+@keyframes loading-fade { to { opacity: .45; } }
+@media (forced-colors: active) {
+  .settings-choice input:checked + span, .focus-calendar-day[aria-pressed=true], [aria-pressed=true], .nav-link.active { outline: 2px solid Highlight; outline-offset: -3px; }
+  .focus-calendar-day:not([data-level="0"]) { background: Highlight; }
+}

@@ -1,48 +1,101 @@
 "use client";
 
+import { useEffect, useState, type FormEvent } from "react";
+import { Check, Clock3, Monitor, RotateCcw, SlidersHorizontal, UserRound } from "lucide-react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { AuthForm } from "@/components/auth/auth-form";
 import { safeNext } from "@/lib/auth/validation";
 import "@/app/auth.css";
 import { SignOutButton } from "@/components/auth/sign-out-button";
-
-import { FormEvent, useMemo, useState } from "react";
-import { Check, RotateCcw, Save, Settings2 } from "lucide-react";
 import { useNextwise } from "@/components/app-provider";
 import { validatePreferences } from "@/lib/settings-validation";
 import type { UserPreferences } from "@/types/nextwise";
+
+const SECTIONS = [
+  { id: "focus-preferences", label: "Focus", icon: SlidersHorizontal },
+  { id: "schedule", label: "Work hours", icon: Clock3 },
+  { id: "display", label: "Appearance", icon: Monitor },
+  { id: "profile", label: "Workspace", icon: UserRound },
+];
+const FOCUS_TIMES = [
+  { value: 15, label: "15 min" },
+  { value: 30, label: "30 min" },
+  { value: 60, label: "1 hr" },
+  { value: 120, label: "2 hr" },
+];
+const ENERGY_LEVELS = [
+  { value: "low", label: "Low" },
+  { value: "medium", label: "Medium" },
+  { value: "high", label: "High" },
+] as const;
+const THEMES = [
+  { value: "system", label: "Match device" },
+  { value: "light", label: "Light" },
+  { value: "dark", label: "Dark" },
+] as const;
+const ACCENTS = ["blue", "jade", "violet", "rose", "amber"] as const satisfies readonly UserPreferences["accent"][];
+const TIME_ZONES = ["Asia/Manila", "America/Los_Angeles", "America/New_York", "Europe/London", "Europe/Paris", "Asia/Tokyo", "Australia/Sydney", "UTC"];
+const VALIDATED_FIELDS = ["workStart", "workEnd", "timezone", "name"] as const;
+const WORK_HOUR_FIELDS = [
+  { key: "workStart", id: "settings-start", label: "Start time" },
+  { key: "workEnd", id: "settings-end", label: "End time" },
+] as const;
 
 export default function SettingsPage() {
   const params = useSearchParams();
   const account = params.get("account");
   const { state, hydrated, isGuest, canSignIn, setPreferences, resetDemo, storageWarning } = useNextwise();
-  const [draft, setDraft] = useState<UserPreferences | null>(null);
+  const [draft, setDraft] = useState<Partial<UserPreferences>>({});
   const [saved, setSaved] = useState(false);
-  const [showErrors, setShowErrors] = useState(false);
-  const [activeSection, setActiveSection] = useState("profile");
-  const values = draft ?? state.preferences;
-  const errors = useMemo(() => validatePreferences(values), [values]);
-  const dirty = draft !== null && Object.keys(draft).some((key) => draft[key as keyof UserPreferences] !== state.preferences[key as keyof UserPreferences]);
+  const [attemptedSave, setAttemptedSave] = useState(false);
+  const values = { ...state.preferences, ...draft };
+  const errors = attemptedSave ? validatePreferences(values) : {};
+  const dirty = Object.keys(draft).length > 0;
+  const savedFocusTime = state.preferences.availableMinutes;
+  const focusTimes = FOCUS_TIMES.some(({ value }) => value === savedFocusTime)
+    ? FOCUS_TIMES
+    : [...FOCUS_TIMES, { value: savedFocusTime, label: `${savedFocusTime} min` }];
+
+  useEffect(() => {
+    if (!saved) return;
+    const timer = window.setTimeout(() => setSaved(false), 3000);
+    return () => window.clearTimeout(timer);
+  }, [saved]);
+
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    setShowErrors(true);
-    if (!dirty || Object.keys(errors).length) return;
-    setPreferences({ ...values, name: values.name.trim() });
-    setDraft(null);
-    setShowErrors(false);
+    if (!dirty) return;
+
+    const validation = validatePreferences(values);
+    const invalid = VALIDATED_FIELDS.find((field) => validation[field]);
+    if (invalid) {
+      setAttemptedSave(true);
+      const control = event.currentTarget.elements.namedItem(invalid);
+      if (control instanceof HTMLInputElement) control.focus();
+      return;
+    }
+
+    setPreferences(draft.name === undefined ? draft : { ...draft, name: draft.name.trim() });
+    setDraft({});
+    setAttemptedSave(false);
     setSaved(true);
-    window.setTimeout(() => setSaved(false), 2400);
   }
+
   function update<K extends keyof UserPreferences>(key: K, value: UserPreferences[K]) {
-    setDraft((current) => ({ ...(current ?? state.preferences), [key]: value }));
+    setDraft((current) => {
+      const next = { ...current };
+      if (value === state.preferences[key]) delete next[key];
+      else next[key] = value;
+      return next;
+    });
     setSaved(false);
-    setShowErrors(true);
   }
-  function fieldError(key: keyof typeof errors) { return showErrors ? errors[key] : undefined; }
+
   if (!hydrated) return <div className="loading-line">Loading settings…</div>;
+
   return <div className="settings-screen">
-    <div className="page-heading"><div><div className="date-line">Your workspace</div><h1>Settings</h1><p>Set the context NEXTWISE uses to make practical recommendations.</p></div></div>
+    <div className="page-heading"><h1>Settings</h1></div>
     <section className="settings-account" aria-label="Account">
       <div className="account-row">
         {isGuest ? <>
@@ -62,20 +115,119 @@ export default function SettingsPage() {
       )}
     </section>
     <form className="settings-layout" onSubmit={submit} noValidate>
-      <nav className="settings-nav" aria-label="Settings sections"><a href="#profile" className={activeSection === "profile" ? "selected" : ""} aria-current={activeSection === "profile" ? "location" : undefined} onClick={() => setActiveSection("profile")}><Settings2 size={15} /> Personal</a><a href="#schedule" className={activeSection === "schedule" ? "selected" : ""} aria-current={activeSection === "schedule" ? "location" : undefined} onClick={() => setActiveSection("schedule")}>Availability</a><a href="#display" className={activeSection === "display" ? "selected" : ""} aria-current={activeSection === "display" ? "location" : undefined} onClick={() => setActiveSection("display")}>Display</a><a href="#data" className={activeSection === "data" ? "selected" : ""} aria-current={activeSection === "data" ? "location" : undefined} onClick={() => setActiveSection("data")}>Data</a></nav>
+      <nav className="settings-nav" aria-label="Settings sections">
+        {SECTIONS.map(({ id, label, icon: Icon }) => <a key={id} href={`#${id}`}><Icon size={16} aria-hidden="true" />{label}</a>)}
+      </nav>
       <div className="settings-content">
-        <section className="settings-section surface" id="profile"><div className="settings-section-head"><div><h2>Personal details</h2><p>Used to personalize your workspace greeting.</p></div></div>
-          <label className="settings-field" htmlFor="settings-name">Name<input id="settings-name" className="field" value={values.name} onChange={(event) => update("name", event.target.value)} aria-invalid={Boolean(fieldError("name"))} aria-describedby={fieldError("name") ? "settings-name-error" : undefined} />{fieldError("name") && <small className="field-error" id="settings-name-error">{fieldError("name")}</small>}</label>
-          <label className="settings-field" htmlFor="settings-timezone">Time zone<input id="settings-timezone" className="field" list="settings-timezones" value={values.timezone} onChange={(event) => update("timezone", event.target.value)} aria-invalid={Boolean(fieldError("timezone"))} aria-describedby={fieldError("timezone") ? "settings-timezone-error" : undefined} /><datalist id="settings-timezones">{["Asia/Manila", "America/Los_Angeles", "America/New_York", "Europe/London", "Europe/Paris", "Asia/Tokyo", "Australia/Sydney", "UTC"].map((timezone) => <option key={timezone} value={timezone} />)}</datalist>{fieldError("timezone") && <small className="field-error" id="settings-timezone-error">{fieldError("timezone")}</small>}<small>Enter an IANA time zone, such as Asia/Manila.</small></label>
+        <section className="settings-section surface" id="focus-preferences" aria-labelledby="settings-focus-title" tabIndex={-1}>
+          <div className="settings-section-head">
+            <h2 id="settings-focus-title">Focus preferences</h2>
+            <p>Set how much time you can focus and how much energy you have.</p>
+          </div>
+          <fieldset className="settings-options">
+            <legend>Available focus time</legend>
+            <div className="settings-choices settings-time-choices">
+              {focusTimes.map(({ value, label }) => <label className="settings-choice" key={value}>
+                <input className="sr-only" type="radio" name="availableMinutes" value={value} checked={values.availableMinutes === value} onChange={() => update("availableMinutes", value)} />
+                <span>{label}</span>
+              </label>)}
+            </div>
+          </fieldset>
+          <fieldset className="settings-options">
+            <legend>Energy</legend>
+            <div className="settings-choices">
+              {ENERGY_LEVELS.map(({ value, label }) => <label className="settings-choice" key={value}>
+                <input className="sr-only" type="radio" name="energy" value={value} checked={values.energy === value} onChange={() => update("energy", value)} />
+                <span>{label}</span>
+              </label>)}
+            </div>
+          </fieldset>
         </section>
-        <section className="settings-section surface" id="schedule"><div className="settings-section-head"><div><h2>Availability</h2><p>Fixed events remain protected when focus blocks move.</p></div></div>
-          <div className="settings-two-col"><label className="settings-field" htmlFor="settings-start">Work starts<input id="settings-start" type="time" className="field" value={values.workStart} onChange={(event) => update("workStart", event.target.value)} aria-invalid={Boolean(fieldError("workStart"))} aria-describedby={fieldError("workStart") ? "settings-start-error" : undefined} />{fieldError("workStart") && <small className="field-error" id="settings-start-error">{fieldError("workStart")}</small>}</label><label className="settings-field" htmlFor="settings-end">Work ends<input id="settings-end" type="time" className="field" value={values.workEnd} onChange={(event) => update("workEnd", event.target.value)} aria-invalid={Boolean(fieldError("workEnd"))} aria-describedby={fieldError("workEnd") ? "settings-end-error" : undefined} />{fieldError("workEnd") && <small className="field-error" id="settings-end-error">{fieldError("workEnd")}</small>}</label></div>
-          <label className="settings-field" htmlFor="settings-minutes">Available focus time<select id="settings-minutes" className="field" value={values.availableMinutes} onChange={(event) => update("availableMinutes", Number(event.target.value))}><option value={15}>15 minutes</option><option value={30}>30 minutes</option><option value={60}>1 hour</option><option value={120}>2+ hours</option></select><small>This setting affects task fit. Urgent work remains visible when it does not fit.</small></label>
-          <label className="settings-field" htmlFor="settings-energy">Default energy<select id="settings-energy" className="field" value={values.energy} onChange={(event) => update("energy", event.target.value as UserPreferences["energy"])}><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option></select></label>
+
+        <section className="settings-section surface" id="schedule" aria-labelledby="settings-hours-title" tabIndex={-1}>
+          <div className="settings-section-head">
+            <h2 id="settings-hours-title">Work hours</h2>
+            <p>Focus blocks are scheduled within these hours in your time zone.</p>
+          </div>
+          <div className="settings-two-col">
+            {WORK_HOUR_FIELDS.map(({ key, id, label }) => <div className="settings-field" key={key}>
+              <label htmlFor={id}>{label}</label>
+              <input id={id} name={key} type="time" className="field" value={values[key]} onChange={(event) => update(key, event.target.value)} aria-invalid={Boolean(errors[key])} aria-describedby={errors[key] ? `${id}-error` : undefined} />
+              {errors[key] && <small className="field-error" id={`${id}-error`}>{errors[key]}</small>}
+            </div>)}
+          </div>
+          <div className="settings-field">
+            <label htmlFor="settings-timezone">Time zone</label>
+            <input id="settings-timezone" name="timezone" className="field" list="settings-timezones" value={values.timezone} onChange={(event) => update("timezone", event.target.value)} aria-invalid={Boolean(errors.timezone)} aria-describedby={errors.timezone ? "settings-timezone-error settings-timezone-hint" : "settings-timezone-hint"} />
+            <datalist id="settings-timezones">{TIME_ZONES.map((timezone) => <option key={timezone} value={timezone} />)}</datalist>
+            {errors.timezone && <small className="field-error" id="settings-timezone-error">{errors.timezone}</small>}
+            <small id="settings-timezone-hint">Use an IANA time zone, such as Asia/Manila.</small>
+          </div>
         </section>
-        <section className="settings-section surface" id="display"><div className="settings-section-head"><div><h2>Display</h2><p>Choose a comfortable reading mode.</p></div></div><label className="settings-field" htmlFor="settings-theme">Theme<select id="settings-theme" className="field" value={values.theme} onChange={(event) => update("theme", event.target.value as UserPreferences["theme"])}><option value="system">Match device</option><option value="light">Light</option><option value="dark">Dark</option></select></label><label className="settings-checkbox"><input type="checkbox" checked={values.contextPanelOpen} onChange={(event) => update("contextPanelOpen", event.target.checked)} /><span><b>Show context panels</b><small>Keep schedule and deadline details alongside Today.</small></span></label></section>
-        <section className="settings-section surface" id="data"><div className="settings-section-head"><div><h2>Browser storage</h2><p>Your tasks and preferences are stored in this browser only.</p></div></div><div className="data-status"><span className={`status-dot ${storageWarning ? "warn" : ""}`} /><span>{storageWarning ? "Changes are available for this session only" : "Saved on this device"}</span></div><button type="button" className="button" onClick={() => { if (resetDemo()) { setDraft(null); setShowErrors(false); setSaved(false); } }}><RotateCcw size={14} /> Reset demo data</button></section>
-        <div className="settings-save-row"><span role="status" aria-live="polite">{dirty ? "Unsaved changes" : storageWarning ? "Changes are available for this session only." : saved ? <><Check size={14} /> Preferences saved</> : "All changes are saved."}</span><button className="button button-primary" type="submit" disabled={!dirty || Object.keys(errors).length > 0}><Save size={14} /> Save changes</button></div>
+
+        <section className="settings-section surface" id="display" aria-labelledby="settings-appearance-title" tabIndex={-1}>
+          <div className="settings-section-head"><h2 id="settings-appearance-title">Appearance</h2>
+            <p>Mode and color changes apply immediately.</p>
+          </div>
+          <fieldset className="settings-options">
+            <legend>Mode</legend>
+            <div className="settings-choices settings-theme-choices">
+              {THEMES.map(({ value, label }) => <label className="settings-choice" key={value}>
+                <input className="sr-only" type="radio" name="theme" value={value} checked={values.theme === value} onChange={() => setPreferences({ theme: value })} />
+                <span><i className="settings-theme-preview" data-mode={value} aria-hidden="true" />{label}</span>
+              </label>)}
+            </div>
+          </fieldset>
+          {(["accent", "focusColor"] as const).map((key) => (
+            <fieldset className="settings-options" key={key}>
+              <legend>{key === "accent" ? "Accent color" : "Focus color"}</legend>
+              <div className="settings-choices settings-accents">
+                {key === "focusColor" && <label className="accent-choice" data-accent="energy">
+                  <input className="sr-only" type="radio" name={key} value="energy"
+                    checked={(values.focusColor ?? "energy") === "energy"} onChange={() => setPreferences({ focusColor: "energy" })} />
+                  <span><i aria-hidden="true"><Check size={16} strokeWidth={3} /></i>Match energy</span>
+                </label>}
+                {ACCENTS.map((accent) => <label className="accent-choice" key={accent} data-accent={accent}>
+                  <input className="sr-only" type="radio" name={key} value={accent}
+                    checked={(values[key] ?? (key === "accent" ? "blue" : "energy")) === accent}
+                    onChange={() => setPreferences({ [key]: accent })} />
+                  <span><i aria-hidden="true"><Check size={16} strokeWidth={3} /></i>{accent}</span>
+                </label>)}
+              </div>
+            </fieldset>
+          ))}
+          <label className="settings-checkbox">
+            <span><b>Show context on Today</b><small>Include schedule and deadline details.</small></span>
+            <input type="checkbox" checked={values.contextPanelOpen} onChange={(event) => update("contextPanelOpen", event.target.checked)} />
+          </label>
+        </section>
+
+        <section className="settings-section surface" id="profile" aria-labelledby="settings-workspace-title" tabIndex={-1}>
+          <div className="settings-section-head"><h2 id="settings-workspace-title">Workspace</h2></div>
+          <div className="settings-field">
+            <label htmlFor="settings-name">Name</label>
+            <input id="settings-name" name="name" className="field" value={values.name} onChange={(event) => update("name", event.target.value)} aria-invalid={Boolean(errors.name)} aria-describedby={errors.name ? "settings-name-error" : undefined} />
+            {errors.name && <small className="field-error" id="settings-name-error">{errors.name}</small>}
+          </div>
+          <div className="settings-data" id="data">
+            <h3>Browser storage</h3>
+            <p>{storageWarning ? "Changes are available for this session only." : "Tasks and preferences are saved in this browser."}</p>
+            <div className="settings-data-actions">
+              <button type="button" className="button" onClick={() => {
+                if (!resetDemo()) return;
+                setDraft({});
+                setAttemptedSave(false);
+                setSaved(false);
+              }}><RotateCcw size={14} aria-hidden="true" />Reset demo data</button>
+            </div>
+          </div>
+        </section>
+        <div className="settings-save-row" data-sticky={dirty || saved}>
+          <span role="status">
+            {Object.keys(errors).length ? "Check the highlighted fields." : dirty ? "Unsaved changes" : storageWarning ? "Changes are available for this session only." : saved ? <><Check size={15} aria-hidden="true" />Preferences saved</> : "All changes saved"}
+          </span>
+          <button className="button button-primary" type="submit" disabled={!dirty}>Save changes</button>
+        </div>
       </div>
     </form>
   </div>;

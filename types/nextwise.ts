@@ -82,6 +82,8 @@ export type UserPreferences = {
   energy: EnergyLevel;
   contextPanelOpen: boolean;
   theme: "light" | "dark" | "system";
+  focusColor?: "energy" | UserPreferences["accent"];
+  accent?: "blue" | "jade" | "violet" | "rose" | "amber";
 }
 
 export type AppState = {

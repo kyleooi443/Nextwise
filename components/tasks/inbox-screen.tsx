@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { Check, ChevronDown, Circle, Clock3, Pencil, Plus, Search, SlidersHorizontal, Trash2, X } from "lucide-react";
 import { useNextwise } from "@/components/app-provider";
@@ -27,10 +27,11 @@ function matchesFilter(task: Task, filter: Filter, timeZone: string): boolean {
 function TaskRow({ task, onEdit, onComplete, onDelete }: { task: Task; onEdit: () => void; onComplete: () => void; onDelete: () => void }) {
   const { state } = useNextwise();
   const timeZone = state.preferences.timezone;
+  const [expanded, setExpanded] = useState(false);
   const blockedBy = task.dependencies.map((id) => state.tasks.find((item) => item.id === id)).filter((item) => item && item.status !== "completed");
   const relative = task.deadlineAt ? formatRelative(task.deadlineAt, new Date(), timeZone) : undefined;
   const overdue = relative === "overdue" && task.status !== "completed";
-  return <article className={`inbox-row ${task.status === "completed" ? "is-complete" : ""}`}>
+  return <article data-task={task.id} className={`inbox-row ${task.status === "completed" ? "is-complete" : ""}`}>
     <button type="button" className="task-check" onClick={onComplete} aria-label={task.status === "completed" ? `Reopen ${task.title}` : `Complete ${task.title}`}>
       {task.status === "completed" ? <Check size={17} aria-hidden="true" /> : <Circle size={20} aria-hidden="true" />}
     </button>
@@ -39,10 +40,20 @@ function TaskRow({ task, onEdit, onComplete, onDelete }: { task: Task; onEdit: (
       <div className="inbox-meta">
         {relative && <time dateTime={task.deadlineAt} className={`tag ${overdue ? "tag-danger" : relative === "today" && task.status !== "completed" ? "tag-warning" : ""}`}><Clock3 size={12} aria-hidden="true" />{relative === "overdue" ? overdue ? "Overdue" : "Past deadline" : `Due ${relative}`}</time>}
         {(task.status === "blocked" || blockedBy.length > 0) && <span className="dependency-chip">{blockedBy.length ? `Waiting on ${blockedBy[0]?.title}` : "Blocked"}</span>}
+        {task.importance >= .85 && <span className="task-priority">{task.importance >= 1 ? "Critical" : "High priority"}</span>}
         <LevelTag level={task.reasoningLevel} />
         {task.project && <span className="project-label">{task.project}</span>}
       </div>
-      {task.description && <p>{task.description}</p>}
+      <button className="task-disclosure" aria-expanded={expanded} type="button" onClick={() => setExpanded(!expanded)}>
+        {expanded ? "Hide details" : "Details"}<ChevronDown size={13} aria-hidden="true" />
+      </button>
+      <div className="task-fields" inert={!expanded}>
+        <div className="task-notes">
+          <p>{task.estimatedMinutes} min estimated · {task.splittable ? "Can split" : "Single block"}</p>
+          {task.microStep && <p>First step · {task.microStep}</p>}
+          {task.description && <p>{task.description}</p>}
+        </div>
+      </div>
     </div>
     <div className="task-effort"><b>{task.remainingMinutes}</b><span>min left</span></div>
     <div className="task-row-actions">
@@ -88,6 +99,26 @@ export function InboxScreen() {
     return new Date(a.deadlineAt).getTime() - new Date(b.deadlineAt).getTime();
   }), [state.tasks, filter, searchTerm, reasoning, effort, sort, timeZone]);
 
+  const list = useRef<HTMLElement>(null);
+  const positions = useRef(new Map<string, number>());
+  useLayoutEffect(() => {
+    const rows = list.current?.querySelectorAll<HTMLElement>("[data-task]");
+    if (!rows || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const next = new Map<string, number>();
+    for (const row of rows) next.set(row.dataset.task!, row.offsetTop);
+    for (const row of rows) {
+      const id = row.dataset.task!;
+      const previous = positions.current.get(id);
+      const top = next.get(id)!;
+      if (previous !== undefined && previous !== top) {
+        row.animate([{ transform: `translateY(${previous - top}px)` }, { transform: "none" }], {
+          duration: 220, easing: "cubic-bezier(.2,.75,.2,1)",
+        });
+      }
+    }
+    positions.current = next;
+  }, [visible, hydrated]);
+
   function edit(task?: Task, initialText = "") { setEditing(task); setCaptureText(initialText); setEditorOpen(true); }
 
   if (!hydrated) return <div className="loading-line" role="status">Loading your tasks…</div>;
@@ -108,7 +139,7 @@ export function InboxScreen() {
     </div>
     {filtersOpen && <div className="filter-panel surface" id="inbox-filters"><label>Reasoning<select className="field" value={reasoning} onChange={(event) => setReasoning(event.target.value)}><option value="any">Any level</option><option value="1">L1 · Light</option><option value="2">L2 · Moderate</option><option value="3">L3 · Deep</option><option value="4">L4 · Intensive</option></select></label><label>Effort<select className="field" value={effort} onChange={(event) => setEffort(event.target.value)}><option value="any">Any duration</option><option value="short">25 min or less</option><option value="medium">26–60 min</option><option value="long">Over 60 min</option></select></label><label>Sort by<select className="field" value={sort} onChange={(event) => setSort(event.target.value)}><option value="deadline">Deadline</option><option value="importance">Importance</option><option value="effort">Effort</option><option value="reasoning">Reasoning level</option></select></label><button className="button" onClick={() => { setReasoning("any"); setEffort("any"); setSort("deadline"); }}>Clear filters</button></div>}
     <div className="inbox-list-head"><span>{filter === "all" ? "Tasks" : filters.find((item) => item.key === filter)?.label}</span><span role="status">{visible.length} {visible.length === 1 ? "task" : "tasks"}</span></div>
-    <section className="inbox-list surface" aria-label="Task list">{visible.length ? visible.map((task) => <TaskRow key={task.id} task={task} onEdit={() => edit(task)} onComplete={() => task.status === "completed" ? updateTask(task.id, { status: "todo", remainingMinutes: task.estimatedMinutes }) : completeTask(task.id)} onDelete={() => { if (window.confirm(`Delete “${task.title}”?`)) deleteTask(task.id); }} />) : <div className="empty-inbox"><div className="empty-mark"><Check size={19} /></div><h2>{searchTerm ? "No matching tasks" : "Nothing in this view"}</h2><p>{searchTerm ? "Try a different task name or project." : "Tasks that match this view will appear here."}</p>{searchTerm ? <button type="button" className="button" onClick={() => setQuery("")}>Clear search</button> : filter === "all" && <button type="button" className="button button-primary" onClick={() => edit()}><Plus size={15} /> Add a task</button>}</div>}</section>
+    <section ref={list} className="inbox-list surface" aria-label="Task list">{visible.length ? visible.map((task) => <TaskRow key={task.id} task={task} onEdit={() => edit(task)} onComplete={() => task.status === "completed" ? updateTask(task.id, { status: "todo", remainingMinutes: task.estimatedMinutes }) : completeTask(task.id)} onDelete={() => { if (window.confirm(`Delete “${task.title}”?`)) deleteTask(task.id); }} />) : <div className="empty-inbox"><div className="empty-mark"><Check size={19} /></div><h2>{searchTerm ? "No matching tasks" : "Nothing in this view"}</h2><p>{searchTerm ? "Try a different task name or project." : "Tasks that match this view will appear here."}</p>{searchTerm ? <button type="button" className="button" onClick={() => setQuery("")}>Clear search</button> : filter === "all" && <button type="button" className="button button-primary" onClick={() => edit()}><Plus size={15} /> Add a task</button>}</div>}</section>
     {editorOpen && <TaskEditor key={editing?.id ?? `new-${captureText}`} task={editing} initialText={captureText} onClose={() => { setEditorOpen(false); setEditing(undefined); setCaptureText(""); }} />}
   </div>;
 }

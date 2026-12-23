@@ -11,6 +11,7 @@ const fullMonth = new Intl.DateTimeFormat(undefined, { month: "long", timeZone: 
 const monthAndYear = new Intl.DateTimeFormat(undefined, { month: "long", year: "numeric", timeZone: "UTC" });
 const fullDate = new Intl.DateTimeFormat(undefined, { weekday: "long", month: "long", day: "numeric", year: "numeric", timeZone: "UTC" });
 const shortDate = new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric", timeZone: "UTC" });
+const weekday = new Intl.DateTimeFormat(undefined, { weekday: "long", timeZone: "UTC" });
 const summaryDate = new Intl.DateTimeFormat(undefined, { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" });
 const number = new Intl.NumberFormat(undefined, { maximumFractionDigits: 1 });
 
@@ -26,8 +27,48 @@ function activityLevel(minutes: number) {
   return 4;
 }
 
-export function FocusCalendar({ days, yearly = false }: { days: InsightDay[]; yearly?: boolean }) {
+function FocusSummary({ day, isToday, available }: { day: InsightDay; isToday: boolean; available: number }) {
+  const progress = available > 0 ? Math.min(day.minutes / available, 1) : 0;
+  const remaining = available - day.minutes;
+  const date = atNoon(day.dateKey);
+
+  return <div className="daily-focus-summary" aria-live="polite" aria-atomic="true">
+    <time dateTime={day.dateKey} title={fullDate.format(date)}>
+      <strong>{isToday ? "Today" : weekday.format(date)}</strong>
+      {shortDate.format(date)}
+    </time>
+    <div>
+      <div className="daily-focus-minutes"><b>{number.format(day.minutes)}</b> min</div>
+      {isToday ? `of ${number.format(available)} min available` : `Today’s availability: ${number.format(available)} min`}
+    </div>
+    <div>
+      <div className="daily-focus-track" aria-hidden="true">
+        <span style={{ width: `${progress * 100}%` }} />
+      </div>
+      <strong>{day.sessionCount} {day.sessionCount === 1 ? "session" : "sessions"}</strong>
+      {isToday && ` · ${number.format(Math.abs(remaining))} min ${remaining < 0 ? "over" : "left"}`}
+    </div>
+  </div>;
+}
+
+export function FocusCalendar({ days, availableMinutes }: { days: InsightDay[]; availableMinutes?: number }) {
+  const yearly = availableMinutes !== undefined;
   const [selectedKey, setSelectedKey] = useState<string>();
+  const tooltip = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const hide = () => tooltip.current?.hidePopover?.();
+    const escape = (event: globalThis.KeyboardEvent) => {
+      if (event.key === "Escape") hide();
+    };
+    window.addEventListener("scroll", hide, true);
+    window.addEventListener("resize", hide);
+    window.addEventListener("keydown", escape);
+    return () => {
+      window.removeEventListener("scroll", hide, true);
+      window.removeEventListener("resize", hide);
+      window.removeEventListener("keydown", escape);
+    };
+  }, []);
   const scrollRef = useRef<HTMLDivElement>(null);
   const drag = useRef<{ pointerId: number; x: number; scrollLeft: number; moved: boolean } | null>(null);
   const skipClick = useRef(false);
@@ -72,9 +113,10 @@ export function FocusCalendar({ days, yearly = false }: { days: InsightDay[]; ye
   }
 
   function startDrag(event: PointerEvent<HTMLDivElement>) {
+    tooltip.current?.hidePopover?.();
     skipClick.current = false;
     const scroll = event.currentTarget;
-    if (!yearly || event.pointerType === "touch" || event.button !== 0 || scroll.scrollWidth <= scroll.clientWidth) return;
+    if (event.pointerType === "touch" || event.button !== 0 || scroll.scrollWidth <= scroll.clientWidth) return;
     drag.current = { pointerId: event.pointerId, x: event.clientX, scrollLeft: scroll.scrollLeft, moved: false };
   }
 
@@ -117,14 +159,33 @@ export function FocusCalendar({ days, yearly = false }: { days: InsightDay[]; ye
   function renderDay(day: InsightDay, index: number) {
     const isSelected = selected.dateKey === day.dateKey;
     const label = `${fullDate.format(atNoon(day.dateKey))}, ${number.format(day.minutes)} focus minutes, ${day.sessionCount} ${day.sessionCount === 1 ? "session" : "sessions"}`;
+    function showTooltip(cell: HTMLButtonElement) {
+      const bounds = cell.getBoundingClientRect();
+      const left = Math.max(132, Math.min(innerWidth - 132, bounds.left + bounds.width / 2));
+      const top = bounds.top < 144 ? bounds.bottom + 6 : bounds.top - 6;
+      const tip = tooltip.current;
+      if (!tip?.showPopover) return;
+      tip.textContent = label;
+      tip.style.left = `${left}px`;
+      tip.style.top = `${top}px`;
+      tip.style.translate = bounds.top < 144 ? "-50% 0" : "-50% -100%";
+      tip.showPopover();
+    }
     return <button key={day.dateKey} type="button" className="focus-calendar-day" data-level={activityLevel(day.minutes)} data-day-index={index}
-      aria-label={label} title={label} aria-pressed={isSelected} aria-current={day.dateKey === today.dateKey ? "date" : undefined}
+      onPointerEnter={(event) => {
+        if (event.pointerType === "mouse" && !event.buttons) showTooltip(event.currentTarget);
+      }}
+      onPointerLeave={() => tooltip.current?.hidePopover?.()}
+      onFocus={(event) => { if (event.currentTarget.matches(":focus-visible")) showTooltip(event.currentTarget); }}
+      onBlur={() => tooltip.current?.hidePopover?.()}
+      aria-label={label} aria-pressed={isSelected} aria-current={day.dateKey === today.dateKey ? "date" : undefined}
       tabIndex={isSelected ? 0 : -1} onClick={() => setSelectedKey(day.dateKey)}
       onKeyDown={(event) => moveDay(event, index)} />;
   }
 
   return (
     <section id="focus-activity" className={`focus-calendar surface${yearly ? " focus-calendar-year" : ""}`} aria-labelledby="focus-calendar-title" tabIndex={yearly ? undefined : -1}>
+      <div ref={tooltip} className="activity-tooltip" aria-hidden="true" popover="manual" />
       <header className="focus-calendar-head">
         <div>
           {yearly && <span className="focus-calendar-icon"><CalendarDays size={19} aria-hidden="true" /></span>}
@@ -181,19 +242,21 @@ export function FocusCalendar({ days, yearly = false }: { days: InsightDay[]; ye
 
         <div className="focus-calendar-details">
           {yearly && <div className="focus-calendar-art" aria-hidden="true"><pre>{focusWaves}</pre></div>}
-          <div aria-live="polite">
+          {yearly ? <FocusSummary day={selected} isToday={selected === today} available={availableMinutes} /> : <>
+          <div aria-live="polite" aria-atomic="true"><div key={selected.dateKey} className="activity-reading">
             <time dateTime={selected.dateKey} title={fullDate.format(atNoon(selected.dateKey))}>
-              {!yearly && selected === today && "Today · "}
+              {selected === today && "Today · "}
               {summaryDate.format(atNoon(selected.dateKey))}
             </time>
             <div className="focus-calendar-value"><b>{number.format(selected.minutes)}</b> min</div>
             <p>{selected.sessionCount} {selected.sessionCount === 1 ? "session" : "sessions"} ended</p>
-          </div>
-          {!yearly && <div className="focus-calendar-browse" role="group" aria-label="Browse focus activity">
+          </div></div>
+          <div className="focus-calendar-browse" role="group" aria-label="Browse focus activity">
             <button type="button" aria-label="Previous day" aria-disabled={currentIndex === 0} onClick={() => browseDay(-1)}><ChevronLeft size={17} aria-hidden="true" /></button>
             <button type="button" aria-label="Next day" aria-disabled={currentIndex === days.length - 1} onClick={() => browseDay(1)}><ChevronRight size={17} aria-hidden="true" /></button>
-          </div>}
+          </div>
           <p className="focus-calendar-total">{activeDays ? `${activeDays} ${activeDays === 1 ? "day" : "days"} with recorded focus` : "No focus minutes in this period"}</p>
+          </>}
         </div>
       </div>
     </section>

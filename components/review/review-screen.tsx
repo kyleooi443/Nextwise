@@ -149,7 +149,7 @@ export function ReviewScreen() {
           </div>
         </div>
 
-        <dl className="review-metrics">
+        <dl key={period} className="review-metrics">
           <div className="review-metric"><dt>Focus time</dt><dd>{formatDuration(focusMinutes)}</dd></div>
           <div className="review-metric">
             <dt>Avg. vs estimate</dt>

@@ -4,7 +4,7 @@ import Link from "next/link";
 import { SignOutButton } from "@/components/auth/sign-out-button";
 import { BrandSymbol } from "@/components/brand-symbol";
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { Bell, CalendarDays, ChartNoAxesColumnIncreasing, CheckSquare2, CircleHelp, Command, Focus, Inbox, LayoutDashboard, ListTodo, Menu, Search, Settings, UserRound, X } from "lucide-react";
 import { useNextwise } from "@/components/app-provider";
 import { describeScheduleChanges } from "@/lib/today";
@@ -44,13 +44,14 @@ export function AppShell({ children }: { children: ReactNode }) {
     ? active === "today" ? describeScheduleChanges(revision) : revision.explanation
     : "";
   const hasPendingUpdate = revision && !revision.accepted && Boolean(planText);
-  const showPlanBanner = hasPendingUpdate
+  const showPlanBanner = active !== "timeline" && hasPendingUpdate
     && revision.id !== dismissedRevisionId
     && (active !== "today" || !state.preferences.contextPanelOpen);
 
   useEffect(() => {
     if (pathname === "/focus") return;
     function onShortcut(event: KeyboardEvent) {
+      if (mobileOpen || document.querySelector("dialog[open]")) return;
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
         event.preventDefault();
         setUtilitiesOpen(true);
@@ -59,7 +60,7 @@ export function AppShell({ children }: { children: ReactNode }) {
     }
     window.addEventListener("keydown", onShortcut);
     return () => window.removeEventListener("keydown", onShortcut);
-  }, [pathname]);
+  }, [pathname, mobileOpen]);
 
   useEffect(() => {
     if (!utilitiesOpen) return;
@@ -73,8 +74,20 @@ export function AppShell({ children }: { children: ReactNode }) {
     return () => document.removeEventListener("pointerdown", onOutsidePointer);
   }, [utilitiesOpen]);
 
-  useEffect(() => {
-    if (mobileOpen) mobileCloseButton.current?.focus({ preventScroll: true });
+  useLayoutEffect(() => {
+    if (!mobileOpen) return;
+    mobileCloseButton.current?.focus({ preventScroll: true });
+    const size = window.matchMedia("(max-width: 760px)");
+    const close = () => setMobileOpen(false);
+    const dismiss = (event: KeyboardEvent) => {
+      if (event.key === "Escape") closeMobileNavigation();
+    };
+    size.addEventListener("change", close);
+    document.addEventListener("keydown", dismiss);
+    return () => {
+      size.removeEventListener("change", close);
+      document.removeEventListener("keydown", dismiss);
+    };
   }, [mobileOpen]);
 
   function search(event: FormEvent<HTMLFormElement>) {
@@ -85,18 +98,23 @@ export function AppShell({ children }: { children: ReactNode }) {
 
   function closeMobileNavigation() {
     setMobileOpen(false);
-    mobileMenuButton.current?.focus();
+    requestAnimationFrame(() => mobileMenuButton.current?.focus());
   }
 
   if (pathname === "/focus") return children;
+  const mobileIndex = items.filter(item => mobileItems.has(item.key)).findIndex(item => item.key === active);
 
   return (
     <div className={`app-frame${active === "today" ? " today-frame" : ""}`}>
-      <div className="app-main">
+      <div className="app-main" inert={mobileOpen}>
         <header className="navigation-dock">
-          <button ref={mobileMenuButton} className="mobile-menu icon-button" type="button" aria-label="Open navigation" aria-controls="mobile-navigation" aria-expanded={mobileOpen} onClick={() => setMobileOpen(true)}><Menu size={19} aria-hidden="true" /></button>
+          <button ref={mobileMenuButton} className="mobile-menu icon-button" type="button" aria-label="Open navigation" aria-controls="mobile-navigation" aria-expanded={mobileOpen} onClick={() => { setUtilitiesOpen(false); setMobileOpen(true); }}><Menu size={19} aria-hidden="true" /></button>
           <Brand />
           <nav className="dock-links" id="workspace-navigation" aria-label="Primary navigation">
+            <span className="dock-indicator" aria-hidden="true" style={{
+              "--dock-index": items.findIndex(item => item.key === active),
+              "--mobile-index": Math.max(0, mobileIndex),
+            } as React.CSSProperties} data-hidden-mobile={mobileIndex < 0} />
             {items.map(({ label, href, key, icon: Icon }) => <Link key={key} href={href} className={`nav-link ${active === key ? "active" : ""}`} aria-label={label} data-mobile={mobileItems.has(key) || undefined} aria-current={active === key ? "page" : undefined}><Icon size={18} strokeWidth={1.8} aria-hidden="true" /><span>{label}</span></Link>)}
           </nav>
           <div className="profile-trigger" ref={utilitiesRef} onBlur={(event) => {
@@ -122,9 +140,13 @@ export function AppShell({ children }: { children: ReactNode }) {
                 {planText && <p className="notice-update">{planText}</p>}
                 <Link href="/timeline" onClick={() => setUtilitiesOpen(false)}>View timeline</Link>
               </section>
+              {isGuest && <div className="guest-note">
+                <span>You’re not signed in</span>
+                <Link href="/settings?account=login" onClick={() => setUtilitiesOpen(false)}>Sign in</Link>
+              </div>}
               <Link href="/settings" onClick={() => setUtilitiesOpen(false)}><UserRound size={15} /> Profile & preferences</Link>
               <button type="button" onClick={() => { resetDemo(); setUtilitiesOpen(false); }}><ListTodo size={15} /> Reset demo data</button>
-              {isGuest ? <Link href="/settings?account=login" onClick={() => setUtilitiesOpen(false)}>Sign in</Link> : <SignOutButton />}
+              {!isGuest && <SignOutButton />}
             </div>
           </div>
         </header>
@@ -136,9 +158,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         {active !== "today" && active !== "focus" && <Link className="mobile-focus-shortcut" href="/focus"><Focus size={16} /><span>Focus</span></Link>}
       </div>
 
-      <div className="mobile-drawer-backdrop" inert={!mobileOpen} onClick={closeMobileNavigation} onKeyDown={(event) => {
-        if (event.key === "Escape") closeMobileNavigation();
-      }}>
+      <div className="mobile-drawer-backdrop" inert={!mobileOpen} onClick={closeMobileNavigation}>
         <nav className="mobile-drawer" id="mobile-navigation" aria-label="Mobile navigation" onClick={(event) => event.stopPropagation()}>
           <div className="mobile-drawer-head"><Brand /><button ref={mobileCloseButton} className="icon-button" type="button" aria-label="Close navigation" onClick={closeMobileNavigation}><X size={18} /></button></div>
           {items.map(({ label, href, key, icon: Icon }) => <Link key={key} href={href} className={`nav-link ${active === key ? "active" : ""}`} aria-current={active === key ? "page" : undefined} onClick={() => setMobileOpen(false)}><Icon size={18} />{label}</Link>)}

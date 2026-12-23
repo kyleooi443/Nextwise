@@ -92,7 +92,7 @@ export default function InsightsPage() {
           <button type="button" aria-pressed={rangeDays === 30} onClick={() => setRangeDays(30)}>30 days</button>
         </div>
       </div>
-      <dl className="insights-metrics surface">
+      <dl key={rangeDays} className="insights-metrics surface">
         <div className="insights-metric"><dt>Focus time</dt><dd>{durationLabel(report.metrics.focusMinutes)}</dd></div>
         <div className="insights-metric"><dt>Ended sessions</dt><dd>{report.metrics.endedSessions}</dd></div>
         <div className="insights-metric"><dt>Completed sessions</dt><dd>{report.metrics.completedSessions}</dd></div>

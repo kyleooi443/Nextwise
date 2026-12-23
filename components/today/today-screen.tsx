@@ -37,8 +37,24 @@ function closeOnEscape(event: KeyboardEvent<HTMLDetailsElement>) {
 
 export function TodayScreen() {
   const router = useRouter();
-  const { state, hydrated, isGuest, setPreferences, setRecommendationOverride, startFocus, snoozeTask, blockTask, completeTask, acceptRevision, undoLatestRevision } = useNextwise();
+  const { state, hydrated, setPreferences, setRecommendationOverride, startFocus, snoozeTask, blockTask, completeTask, acceptRevision, undoLatestRevision } = useNextwise();
   const taskHeading = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    function dismiss(event: Event) {
+      const target = event.target;
+      if (!(target instanceof Node)) return;
+      document.querySelectorAll<HTMLDetailsElement>(".today-focus-settings[open], .task-actions[open]").forEach(menu => {
+        if (!menu.contains(target)) menu.open = false;
+      });
+    }
+    document.addEventListener("pointerdown", dismiss);
+    document.addEventListener("focusin", dismiss);
+    return () => {
+      document.removeEventListener("pointerdown", dismiss);
+      document.removeEventListener("focusin", dismiss);
+    };
+  }, []);
+
   const focusSuggestedTask = useRef(false);
   const scheduleHeading = useRef<HTMLHeadingElement>(null);
   const energySlider = useRef<HTMLInputElement>(null);
@@ -70,10 +86,11 @@ export function TodayScreen() {
   const now = new Date();
   const timeZone = state.preferences.timezone;
   const { blocks, dayKey } = deriveTodayActivity(state, now);
-  const dateText = formatInTimeZone(now, timeZone, { weekday: "long", month: "short", day: "numeric" });
+  const dateText = formatInTimeZone(now, timeZone, { weekday: "short", month: "short", day: "numeric" });
   const timeWindow = TIME_WINDOWS.find((window) => window.value === state.preferences.availableMinutes)?.label ?? `${state.preferences.availableMinutes} min`;
   const energyStep = energyPreview ?? Math.max(0, ENERGY_LEVELS.indexOf(state.preferences.energy));
   const energy = ENERGY_LEVELS[energyStep];
+  const eye = energy === "high" ? "^" : energy === "low" ? "˘" : "•";
   const deadlineSummary = describeTodayDeadlines(state.tasks, dayKey, timeZone);
   const { ranked, risks, unavailable } = recommendNext(state, now);
   const urgentTasks = risks.sort((a, b) => Date.parse(a.deadlineAt!) - Date.parse(b.deadlineAt!)).slice(0, 3);
@@ -90,19 +107,24 @@ export function TodayScreen() {
   const remainingBlocks = sortedBlocks.filter((block) => Date.parse(block.endAt) > now.getTime());
   const schedule = remainingBlocks.length ? remainingBlocks.slice(0, 3) : sortedBlocks.slice(-3);
 
-  return <div className="today-screen">
+  const focusColor = state.preferences.focusColor ?? "energy";
+  return <div className="today-screen" data-energy={energy} data-accent={focusColor === "energy" ? undefined : focusColor}>
     <header className="today-heading">
       <div>
-        <div className="date-line">{dateText}</div>
-        <h1>Today</h1>
-        <p className="today-brief">{timeWindow} available. {deadlineSummary}</p>
-        {isGuest && <small className="guest-note">You’re not signed in. <Link href="/settings?account=login">Sign in from Settings</Link></small>}
+        <div className="today-title">
+          <h1>Today</h1>
+          <span className="today-companion" aria-hidden="true">
+            (<span>{eye}</span>{urgentTasks.length ? "﹏" : "‿"}<span>{eye}</span>)
+          </span>
+          <time dateTime={dayKey}>{dateText}</time>
+        </div>
+        <p className="today-brief">{timeWindow} free · {deadlineSummary.replace(/\.$/, "")}</p>
       </div>
       <div className="today-controls">
         <details className="today-focus-settings" onKeyDown={closeOnEscape}>
-          <summary aria-label={`Focus settings, ${timeWindow} available, ${state.preferences.energy} energy`}>
-            <span className="focus-settings-icon"><SlidersHorizontal size={17} aria-hidden="true" /></span>
-            <span><b>Focus settings</b><small>{state.preferences.energy} energy</small></span>
+          <summary aria-label={`Focus settings, ${timeWindow} available, ${energy} energy`}>
+            <span className="focus-settings-icon"><SlidersHorizontal key={energy} size={17} aria-hidden="true" /></span>
+            <span><b>Focus settings</b><small>{energy} energy</small></span>
             <ChevronDown size={15} aria-hidden="true" />
           </summary>
           <div className="today-control-panel surface">
@@ -142,7 +164,7 @@ export function TodayScreen() {
       </div>
     </header>
 
-    <FocusCalendar days={deriveFocusYear(state, now)} yearly />
+    <FocusCalendar days={deriveFocusYear(state, now)} availableMinutes={state.preferences.availableMinutes} />
 
     {state.preferences.contextPanelOpen && (risks.length > 0 || unavailable.length > 0) && <section className="today-attention" aria-labelledby="attention-title">
       <div className="today-section-head">
@@ -214,7 +236,7 @@ export function TodayScreen() {
     </section>
 
     <section className="today-summary" aria-label="Workspace progress">
-      <div><span className="today-summary-dot" aria-hidden="true" /><span><b>{completed} of {state.tasks.length}</b> tasks complete</span></div>
+      <div><span className="completion-track" aria-hidden="true"><i style={{ transform: `scaleX(${completed / (state.tasks.length || 1)})` }} /></span><span><b>{completed} of {state.tasks.length}</b> tasks complete</span></div>
       <Link href="/insights">View insights <ArrowRight size={15} aria-hidden="true" /></Link>
     </section>
 
